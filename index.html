@@ -112,6 +112,36 @@
   .hintline { font-size:13px; color:#5a6b5e; margin-top:12px; line-height:1.6; text-align:left; }
   .card .helptext { text-align:left; font-size:14.5px; line-height:1.65; }
 
+  /* ---------- Phase 2: respect / objective / shops / missions ---------- */
+  #respectPill { margin-top:6px; display:inline-block; background:rgba(24,20,44,.78); color:#cfc4ff;
+    border:2px solid rgba(160,140,255,.55); padding:4px 12px; border-radius:18px; font-size:14.5px; font-weight:800; }
+  #objective { position:fixed; top:calc(104px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+    z-index:8; display:none; align-items:center; gap:10px; max-width:92vw;
+    background:rgba(46,32,4,.88); color:#ffe082; border:2px solid rgba(255,213,79,.65);
+    padding:7px 8px 7px 16px; border-radius:20px; font-size:14.5px; font-weight:700;
+    box-shadow:0 3px 10px rgba(0,0,0,.35); white-space:nowrap; }
+  #objective.show { display:flex; }
+  #abandonBtn { border:none; border-radius:14px; padding:6px 11px; font-family:inherit; font-size:12.5px;
+    font-weight:800; background:#b03030; color:#fff; cursor:pointer; white-space:nowrap; }
+  #abandonBtn:active { transform:scale(.94); }
+  #shopBtn { right:14px; bottom:302px; min-width:118px; height:56px; border-radius:26px; font-size:15.5px;
+    background:#205a9e; display:none; padding:0 16px; }
+  #shopBtn.show { display:block; }
+  .mItem { border:2px solid #e3d9c6; border-radius:12px; padding:10px 12px; margin-bottom:9px; background:#fff; }
+  .mItem h3 { font-size:16px; margin-bottom:2px; }
+  .mItem p { font-size:13px; color:#5a6b5e; line-height:1.5; }
+  .mItem button { margin-top:7px; width:100%; min-height:42px; border:none; border-radius:9px; font-family:inherit;
+    font-weight:700; font-size:14.5px; background:#b03a2e; color:#fff; cursor:pointer; }
+  .mItem button:disabled { background:#b9b3a4; cursor:default; }
+  .mItem button:active { transform:scale(.98); }
+  .mItem.done { border-color:#7cb342; background:#f4f9ec; }
+  .mItem.locked { opacity:.75; }
+  .shopAct { width:100%; min-height:48px; border:2px solid #205a9e; background:#eef4fb; color:#173a5e;
+    border-radius:10px; font-family:inherit; font-weight:700; font-size:15px; margin-bottom:9px; cursor:pointer; padding:8px; }
+  .shopAct:disabled { opacity:.45; cursor:default; }
+  .shopAct:active { transform:scale(.98); }
+  .shopNote { font-size:13.5px; color:#5a6b5e; margin-bottom:10px; line-height:1.5; }
+
   @media (orientation: landscape) and (max-height: 500px) {
     .card { padding:14px 18px; width:min(94vw,440px); }
     .card h1 { font-size:22px; }
@@ -120,6 +150,8 @@
     #minimap { width:96px; height:96px; top:calc(104px + env(safe-area-inset-top)); }
     #stars { font-size:22px; }
     #runBtn { bottom:138px; } #jumpBtn { bottom:54px; } #enterBtn { bottom:222px; }
+    #shopBtn { bottom:288px; }
+    #objective { top:calc(96px + env(safe-area-inset-top)); font-size:13px; }
     #pedals { bottom:44px; }
   }
 </style>
@@ -132,6 +164,7 @@
   <div>
     <div id="moneyPill">💰 ৳<span id="moneyVal">৫,০০০</span></div>
     <div id="healthWrap"><div id="healthBar"></div></div>
+    <div id="respectPill">🤝 সম্মান <span id="respectVal">০</span></div>
   </div>
   <div>
     <div id="stars"></div>
@@ -142,6 +175,7 @@
   </div>
 </div>
 <canvas id="minimap" width="220" height="220"></canvas>
+<div id="objective"><span id="objectiveText"></span><button id="abandonBtn">মিশন ছাড়ো ✖</button></div>
 <div id="zoneToast"></div>
 <div id="bigMsg"></div>
 
@@ -150,6 +184,7 @@
 <button id="runBtn" class="actBtn">দৌড়</button>
 <button id="jumpBtn" class="actBtn">লাফ</button>
 <button id="enterBtn" class="actBtn">🚗 ওঠো</button>
+<button id="shopBtn" class="actBtn">🛒 দোকান</button>
 <div id="pedals">
   <button id="brakeBtn" class="pedal">ব্রেক<br>⬇ রিভার্স</button>
   <button id="gasBtn" class="pedal">গ্যাস ⛽</button>
@@ -203,6 +238,26 @@
     <button id="menuSoundBtn" class="ghostbtn">🔊 শব্দ চালু/বন্ধ</button>
     <button id="menuNewBtn" class="ghostbtn">🗑️ নতুন খেলা</button>
     <button id="menuClose" class="bigbtn" style="margin-top:10px;">খেলায় ফিরো</button>
+  </div>
+</div>
+
+<!-- Mission panel (আস্তানা) -->
+<div id="missionOverlay" class="overlay hidden">
+  <div class="card" style="text-align:left;">
+    <h1 style="font-size:22px; text-align:center;">🏴 আস্তানা — মিশন বোর্ড</h1>
+    <p class="sub" style="text-align:center;">🤝 সম্মান <span id="mRespectVal">০</span> · 💰 ৳<span id="mMoneyVal">০</span></p>
+    <div id="missionList"></div>
+    <button id="missionClose" class="bigbtn" style="margin-top:6px;">বন্ধ করো</button>
+  </div>
+</div>
+
+<!-- Shop panel -->
+<div id="shopOverlay" class="overlay hidden">
+  <div class="card" style="text-align:left;">
+    <h1 id="shopTitle" style="font-size:22px; text-align:center;">দোকান</h1>
+    <p class="sub" style="text-align:center;">💰 তোমার টাকা: ৳<span id="shopMoneyVal">০</span></p>
+    <div id="shopBody"></div>
+    <button id="shopClose" class="bigbtn" style="margin-top:6px;">বন্ধ করো</button>
   </div>
 </div>
 
@@ -268,6 +323,7 @@ const AudioSys = {
     o.start(t0); o.stop(t0 + dur + 0.02);
   },
   chime() { this.tone(880, 0.12, 'sine', 0.18); this.tone(1320, 0.2, 'sine', 0.16, 0.08); },
+  bell() { this.tone(1568, 0.3, 'sine', 0.14); this.tone(2093, 0.35, 'sine', 0.1, 0.07); },
   success() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.16, i * 0.09)); },
   fail() { this.tone(220, 0.3, 'sawtooth', 0.12, 0, 110); this.tone(160, 0.4, 'sawtooth', 0.1, 0.12, 80); },
   crash(power = 1) {
@@ -637,8 +693,21 @@ const tankMats4 = [];
 const tinMats4 = [], tinTint = [], tinRoofMats4 = [];
 const THANA_POS = { x: 26, z: -26 };
 const HOSPITAL_POS = { x: 74, z: 30 };
+/* Phase 2 places: gang hideout (বস্তি) + three shops */
+const HIDEOUT_POS = { x: -76, z: 34 };
+const HIDEOUT_FRONT = { x: -76, z: 42.5 };
+const GARAGE_POS = { x: 74, z: -26 };
+const GARAGE_FRONT = { x: 74, z: -17.5 };
+const FOOD_POS = { x: -30, z: 62 };
+const FOOD_FRONT = { x: -30, z: 53.5 };
+const CLOTH_POS = { x: 70, z: 62 };
+const CLOTH_FRONT = { x: 70, z: 53.5 };
 function nearSpecial(x, z, pad) {
-  return dist2d(x, z, THANA_POS.x, THANA_POS.z) < pad || dist2d(x, z, HOSPITAL_POS.x, HOSPITAL_POS.z) < pad + 4;
+  return dist2d(x, z, THANA_POS.x, THANA_POS.z) < pad || dist2d(x, z, HOSPITAL_POS.x, HOSPITAL_POS.z) < pad + 4
+    || dist2d(x, z, HIDEOUT_POS.x, HIDEOUT_POS.z) < 16
+    || dist2d(x, z, GARAGE_POS.x, GARAGE_POS.z) < 14
+    || dist2d(x, z, FOOD_POS.x, FOOD_POS.z) < 12
+    || dist2d(x, z, CLOTH_POS.x, CLOTH_POS.z) < 12;
 }
 function addBuildingPlot(cx, cz) {
   const style = DISTRICT_STYLE[districtAt(cx, cz)] || 'res';
@@ -727,6 +796,10 @@ function specialBuilding(pos, w, d, h, wallColor, signText, signBg) {
 }
 specialBuilding(THANA_POS, 16, 12, 9, 0xdfe8f2, '🚔 থানা', '#20509e');
 specialBuilding(HOSPITAL_POS, 18, 13, 12, 0xf2f4f6, '🏥 হাসপাতাল', '#b03030');
+specialBuilding(HIDEOUT_POS, 12, 10, 6, 0x4a3b3b, '🏴 আস্তানা', '#5d1a1a');
+specialBuilding(GARAGE_POS, 14, 10, 6, 0x9aa4ac, '🔧 গ্যারেজ', '#37474f');
+specialBuilding(FOOD_POS, 10, 8, 5, 0xf0d9a8, '🍛 হোটেল', '#1e7a46');
+specialBuilding(CLOTH_POS, 10, 8, 5, 0xd9c4e8, '👕 পোশাক ঘর', '#6d3ba3');
 /* district name signs + billboards */
 function placeSign(text, bg, x, z, ry, big = false) {
   solidBox(0.18, 3.4, 0.18, x - Math.sin(ry) * 2.2, 1.7, z - Math.cos(ry) * 2.2, 0x3a4148);
@@ -741,6 +814,7 @@ placeSign('মতিঝিল', '#205a9e', 56, -8, Math.PI / 2);
 placeSign('বস্তি এলাকা', '#6d6d3a', -56, 8, Math.PI / 2);
 placeSign('গুলশান', '#1e7a46', 56, 8, Math.PI / 2);
 placeSign('সদরঘাট', '#2b6d8a', 0, 110, 0);
+placeSign('বাস স্ট্যান্ড', '#205a9e', 104.5, -44, Math.PI / 2);
 {
   const ads = [
     adTexture(['সেরা চা', 'এক কাপেই জমবে'], '#c0392b', '#fff7d6'),
@@ -1129,6 +1203,7 @@ function animateAvatar(group, speedNorm, dt, now) {
    ================================================================ */
 const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 12); wheelGeo.rotateZ(Math.PI / 2);
 const wheelGeoS = new THREE.CylinderGeometry(0.3, 0.3, 0.22, 10); wheelGeoS.rotateZ(Math.PI / 2);
+const wheelGeoB = new THREE.CylinderGeometry(0.5, 0.5, 0.3, 14); wheelGeoB.rotateZ(Math.PI / 2);
 const wheelMat = new THREE.MeshLambertMaterial({ color: 0x1b1d1f });
 const glassCol = 0x22303c;
 function vcMesh(parts) { return new THREE.Mesh(mergeVC(parts), vcMat); }
@@ -1183,6 +1258,73 @@ function makeVehicleMesh(type, colorHex, police = false) {
       { geo: BOX(0.36, 0.13, 0.05), x: 0.56, y: 0.7, z: -2.16 }
     ]), brakeMat);
     g.add(brake);
+  } else if (type === 'rickshaw') {
+    const body = vcMesh([
+      { geo: BOX(1.3, 0.12, 2.6), color: 0x3a3f44, y: 0.55 },                    // frame
+      { geo: BOX(1.25, 0.42, 0.7), color: colorHex, y: 0.82, z: -0.78 },          // passenger bench
+      { geo: BOX(1.25, 0.62, 0.12), color: colorHex, y: 1.2, z: -1.14 },          // bench backrest
+      { geo: BOX(1.32, 0.3, 1.15), color: dark.getHex(), y: 0.42, z: -0.72 },     // foot board
+      { geo: BOX(1.5, 0.07, 1.6), color: 0xf3ead2, y: 1.98, z: -0.72 },           // canopy roof
+      { geo: BOX(1.52, 0.1, 0.16), color: colorHex, y: 1.9, z: -1.48 },           // canopy trim
+      { geo: BOX(0.05, 0.85, 0.05), color: 0x777777, x: -0.68, y: 1.55, z: -1.42 },
+      { geo: BOX(0.05, 0.85, 0.05), color: 0x777777, x: 0.68, y: 1.55, z: -1.42 },
+      { geo: BOX(0.05, 0.85, 0.05), color: 0x777777, x: -0.68, y: 1.55, z: -0.05 },
+      { geo: BOX(0.05, 0.85, 0.05), color: 0x777777, x: 0.68, y: 1.55, z: -0.05 },
+      { geo: BOX(0.42, 0.1, 0.42), color: 0x222222, y: 0.98, z: 0.5 },            // driver saddle
+      { geo: BOX(0.07, 0.5, 0.07), color: 0x555555, y: 0.72, z: 0.5 },
+      { geo: BOX(0.06, 0.72, 0.06), color: 0x555555, y: 0.78, z: 1.12, rx: 0.3 }, // front fork
+      { geo: BOX(0.56, 0.05, 0.05), color: 0x222222, y: 1.14, z: 1.2 },          // handlebar
+      { geo: BOX(0.3, 0.07, 0.95), color: colorHex, x: -0.62, y: 0.66, z: -0.55 },// mudguards
+      { geo: BOX(0.3, 0.07, 0.95), color: colorHex, x: 0.62, y: 0.66, z: -0.55 }
+    ]);
+    g.add(body);
+    addWheel(0, 0.3, 1.18, wheelGeoS);
+    addWheel(-0.62, 0.3, -0.55, wheelGeoS);
+    addWheel(0.62, 0.3, -0.55, wheelGeoS);
+    const brake = new THREE.Mesh(mergePlain([
+      { geo: BOX(0.3, 0.1, 0.05), x: 0, y: 0.72, z: -1.32 }
+    ]), brakeMat);
+    g.add(brake);
+  } else if (type === 'bus') {
+    const body = vcMesh([
+      { geo: BOX(2.5, 1.15, 10), color: colorHex, y: 1.02 },                     // lower body
+      { geo: BOX(2.5, 0.95, 10), color: colorHex, y: 2.05 },                     // upper body
+      { geo: BOX(2.54, 0.72, 9.3), color: glassCol, y: 2.12 },                   // window band
+      { geo: BOX(2.5, 0.14, 10), color: 0xf2f2f2, y: 2.6 },                      // roof
+      { geo: BOX(2.3, 0.85, 0.06), color: glassCol, y: 1.98, z: 5.0 },           // windshield
+      { geo: BOX(1.9, 0.3, 0.06), color: 0x22262a, y: 0.62, z: 5.0 },            // grille
+      { geo: BOX(0.4, 0.16, 0.05), color: 0xfff6c9, x: -0.8, y: 0.88, z: 5.02 },
+      { geo: BOX(0.4, 0.16, 0.05), color: 0xfff6c9, x: 0.8, y: 0.88, z: 5.02 },
+      { geo: BOX(2.54, 0.2, 10.02), color: 0xf5c542, y: 1.56 }                   // yellow stripe
+    ]);
+    g.add(body);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.5),
+      new THREE.MeshBasicMaterial({ map: signTexture('মিরপুর – গুলিস্তান', '#123a6e') }));
+    board.position.set(0, 2.42, 5.04); g.add(board);
+    addWheel(-1.05, 0.5, 3.3, wheelGeoB); addWheel(1.05, 0.5, 3.3, wheelGeoB);
+    addWheel(-1.05, 0.5, -3.3, wheelGeoB); addWheel(1.05, 0.5, -3.3, wheelGeoB);
+    const brake = new THREE.Mesh(mergePlain([
+      { geo: BOX(0.4, 0.15, 0.05), x: -0.8, y: 0.9, z: -5.02 },
+      { geo: BOX(0.4, 0.15, 0.05), x: 0.8, y: 0.9, z: -5.02 }
+    ]), brakeMat);
+    g.add(brake);
+  } else if (type === 'bike') {
+    const body = vcMesh([
+      { geo: BOX(0.34, 0.26, 0.85), color: colorHex, y: 0.74, z: 0.12 },         // tank
+      { geo: BOX(0.3, 0.12, 0.72), color: 0x222222, y: 0.8, z: -0.52 },          // seat
+      { geo: BOX(0.36, 0.3, 0.5), color: 0x2b2f33, y: 0.42, z: 0.05 },           // engine
+      { geo: BOX(0.07, 0.78, 0.07), color: 0x888888, y: 0.58, z: 0.92, rx: 0.32 },// front fork
+      { geo: BOX(0.52, 0.05, 0.05), color: 0x222222, y: 1.02, z: 0.86 },         // handlebar
+      { geo: BOX(0.3, 0.2, 0.05), color: glassCol, y: 0.92, z: 0.99, rx: 0.32 }, // headlight cowl
+      { geo: BOX(0.26, 0.1, 0.3), color: colorHex, y: 0.62, z: -0.95 }           // rear cowl
+    ]);
+    g.add(body);
+    addWheel(0, 0.3, 0.95, wheelGeoS);
+    addWheel(0, 0.3, -0.85, wheelGeoS);
+    const brake = new THREE.Mesh(mergePlain([
+      { geo: BOX(0.2, 0.09, 0.05), x: 0, y: 0.66, z: -1.12 }
+    ]), brakeMat);
+    g.add(brake);
   } else { // sedan (also police base)
     const parts = [
       { geo: BOX(1.8, 0.55, 4.4), color: colorHex, y: 0.55 },
@@ -1221,7 +1363,12 @@ function makeVehicleMesh(type, colorHex, police = false) {
     }
   }
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 4.9), chShadowMat);
-  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; g.add(blob);
+  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03;
+  if (type === 'bus') blob.scale.set(1.15, 2.1, 1);
+  else if (type === 'bike') blob.scale.set(0.42, 0.55, 1);
+  else if (type === 'rickshaw') blob.scale.set(0.62, 0.62, 1);
+  else if (type === 'cng') blob.scale.set(0.75, 0.65, 1);
+  g.add(blob);
   g.userData.wheels = wheels;
   g.userData.brakeMat = brakeMat;
   return g;
@@ -1235,7 +1382,9 @@ function spawnVehicle(type, colorHex, x, z, heading, mode, opts = {}) {
   const v = {
     mesh, type, mode, x, z, heading, speed: 0, color: colorHex,
     owner: opts.owner || 'npc', stolen: false, police: !!opts.police,
-    active: mode !== 'police', radius: type === 'cng' ? 1.6 : 2.2,
+    active: mode !== 'police',
+    radius: type === 'cng' ? 1.6 : type === 'bus' ? 3.2 : type === 'bike' ? 1.4 : type === 'rickshaw' ? 1.7 : 2.2,
+    hp: 100, lowHpT: 0, hpBar: null,
     loop: null, s: 0, baseSpeed: 0, crashCd: 0, hitCount: 0, hitWindow: 0, stunT: 0, ramCd: 0,
     wheels: mesh.userData.wheels, brakeMat: mesh.userData.brakeMat,
     lightMats: mesh.userData.lightMats || null
@@ -1271,6 +1420,17 @@ const SEDAN_COLORS = [0xc0c4c9, 0x7a1f1f, 0x1f3a5f, 0x2e5d3a, 0xd8d3c3, 0x5b4a8a
     n++;
   }
 }
+/* Phase 2 parked vehicles: rickshaws by the lanes, buses at the stand, bikes by the shops */
+spawnVehicle('rickshaw', 0xd84315, -5.7, -70, 0, 'parked');
+spawnVehicle('rickshaw', 0x2e7d5b, 5.7, 70, Math.PI, 'parked');
+spawnVehicle('rickshaw', 0xc2185b, -101.7, -30, 0, 'parked');
+spawnVehicle('rickshaw', 0x6d3ba3, 101.7, -30, Math.PI, 'parked');
+spawnVehicle('bus', 0x3f7fbf, 101.7, -60, 0, 'parked');
+spawnVehicle('bus', 0xbf5a3f, 101.7, 34, 0, 'parked');
+spawnVehicle('bike', 0xb03030, 5.7, -20, Math.PI, 'parked');
+spawnVehicle('bike', 0x20509e, -5.7, 55, 0, 'parked');
+spawnVehicle('bike', 0x2e7d5b, 30, 5.7, -Math.PI / 2, 'parked');
+spawnVehicle('bike', 0xd8a013, -70, -5.7, Math.PI / 2, 'parked');
 /* traffic: rectangle loops whose edges lie on roads */
 function makeLoop(points) {
   const segs = []; let total = 0;
@@ -1313,6 +1473,16 @@ const LOOPS = [
     v.x = p.x; v.z = p.z; v.heading = p.heading;
     v.mesh.position.set(p.x, 0, p.z); v.mesh.rotation.y = p.heading;
   }
+}
+/* Phase 2: two city buses cruising the outer avenue loop */
+for (const frac of [0.42, 0.85]) {
+  const v = spawnVehicle('bus', frac < 0.5 ? 0x3f7fbf : 0xbf5a3f, 0, 0, 0, 'traffic');
+  v.loop = LOOPS[0];
+  v.s = frac * v.loop.total;
+  v.baseSpeed = rand(7.5, 9);
+  const p = loopPos(v.loop, v.s);
+  v.x = p.x; v.z = p.z; v.heading = p.heading;
+  v.mesh.position.set(p.x, 0, p.z); v.mesh.rotation.y = p.heading;
 }
 /* police pool — parked hidden at the thana until wanted rises */
 const policeCars = [];
@@ -1470,7 +1640,8 @@ function loadSave() {
 let save = loadSave();
 const G = {
   started: false, over: false, money: 5000, health: 100, wanted: 0,
-  escapeT: 6, bustT: 0, lastDamageAt: -99, policeHitCd: 0, district: ''
+  escapeT: 6, bustT: 0, lastDamageAt: -99, policeHitCd: 0, district: '',
+  respect: 0, shirtCss: '#23272c', missionsDone: [], outfitsOwned: ['#23272c']
 };
 const player = {
   x: 10, z: 30, y: 0, vy: 0, heading: Math.PI, grounded: true,
@@ -1489,6 +1660,21 @@ if (save) {
   }
   const sh = savedNum(save.health);
   if (Number.isFinite(sh) && sh >= 1 && sh <= 100) G.health = sh;
+  const sr = savedNum(save.respect);
+  if (Number.isFinite(sr) && sr >= 0) G.respect = Math.floor(sr);
+  if (Array.isArray(save.missionsDone)) {
+    const MISSION_IDS = ['del1', 'pick1', 'col1', 'ram1', 'del2', 'pick2', 'esc1', 'del3'];
+    G.missionsDone = save.missionsDone.filter(id => MISSION_IDS.includes(id));
+  }
+  const cssOk = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+  if (Array.isArray(save.outfitsOwned)) {
+    G.outfitsOwned = [...new Set(save.outfitsOwned.filter(cssOk))];
+    if (!G.outfitsOwned.includes('#23272c')) G.outfitsOwned.push('#23272c');
+  }
+  if (cssOk(save.shirt)) {
+    G.shirtCss = save.shirt;
+    if (!G.outfitsOwned.includes(G.shirtCss)) G.outfitsOwned.push(G.shirtCss);
+  }
   if (save.name) player.name = save.name;
   if (Array.isArray(save.cashTaken)) {
     for (const id of save.cashTaken) {
@@ -1511,7 +1697,11 @@ function saveGame() {
       name: player.name,
       money: Number.isFinite(G.money) && G.money >= 0 ? Math.floor(G.money) : 5000,
       px: Number.isFinite(fx) ? fx : 10, pz: Number.isFinite(fz) ? fz : 30,
-      cashTaken: taken
+      cashTaken: taken,
+      respect: Number.isFinite(G.respect) && G.respect >= 0 ? Math.floor(G.respect) : 0,
+      missionsDone: Array.isArray(G.missionsDone) ? G.missionsDone.slice() : [],
+      outfitsOwned: Array.isArray(G.outfitsOwned) ? G.outfitsOwned.slice() : ['#23272c'],
+      shirt: typeof G.shirtCss === 'string' ? G.shirtCss : '#23272c'
     }));
   } catch (e) { /* storage unavailable */ }
 }
@@ -1532,6 +1722,12 @@ function updateMoney() {
   moneyEl.textContent = fmtMoney(G.money);
 }
 function updateHealth() { healthEl.style.width = clamp(Number.isFinite(G.health) ? G.health : 100, 0, 100) + '%'; }
+const respectEl = $('respectVal');
+function updateRespect() {
+  if (!Number.isFinite(G.respect) || G.respect < 0) G.respect = 0;  // self-heal, same rule as money
+  G.respect = Math.floor(G.respect);
+  respectEl.textContent = toBn(G.respect);
+}
 function updateStars() {
   let html = '';
   for (let i = 0; i < 5; i++) html += `<span class="${i < G.wanted ? 'on' : ''}">★</span>`;
@@ -1552,7 +1748,7 @@ function zoneToast(name) {
   const t = $('zoneToast'); t.textContent = '📍 ' + name; t.classList.add('show');
   clearTimeout(zoneTimer); zoneTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
-updateMoney(); updateHealth(); updateStars();
+updateMoney(); updateHealth(); updateStars(); updateRespect();
 
 /* ---------------- collision helpers ---------------- */
 function collideCircle(p, r, bounce) {
@@ -1661,6 +1857,14 @@ function witnessedBy(x, z, range = 25) {
   return false;
 }
 function onTheft(v) {
+  if (v.type === 'rickshaw') {
+    // a rickshaw is no big deal — only a policeman actually watching counts
+    let seenByPolice = false;
+    for (const p of policeCars) if (p.active && dist2d(v.x, v.z, p.x, p.z) < 25) seenByPolice = true;
+    if (seenByPolice) addWanted(1, '👀 পুলিশ রিকশা চুরি দেখে ফেলেছে!');
+    else toast('🛺 রিকশা নিলে — কেউ কিছু বলল না');
+    return;
+  }
   if (witnessedBy(v.x, v.z)) {
     addWanted(1, '👀 গাড়ি চুরি দেখে ফেলেছে!');
   } else {
@@ -1679,7 +1883,10 @@ function onVehicleCrash(v, otherSpeed) {
   burstSparks(v.x + Math.sin(v.heading) * 2, 0.8, v.z + Math.cos(v.heading) * 2, Math.min(16, 6 + impact));
   AudioSys.crash(clamp(impact / 16, 0.2, 1));
   if (v.mode === 'player') {
-    if (impact > 7) damage((impact - 6) * 1.4);
+    const dmgMul = v.type === 'bus' ? 0.4 : v.type === 'bike' ? 1.6 : 1; // bus shrugs it off, bike is fragile
+    if (impact > 7) damage((impact - 6) * 1.4 * dmgMul);
+    v.hp = Math.max(3, v.hp - (impact - 3) * 2.2 * dmgMul);
+    if (v.hp < 30 && !v.lowHpT) { v.lowHpT = 1; toast('🔧 গাড়ির অবস্থা খারাপ! গ্যারেজে নিয়ে যাও'); }
     v.hitWindow = 6;
     v.hitCount++;
     if (v.hitCount >= 3) {
@@ -1702,15 +1909,18 @@ function damage(n) {
 function escaped() {
   const bonus = 100 + G.wanted * 150;
   G.money += bonus; updateMoney();
+  G.respect += 2; updateRespect();
   G.wanted = 0; G.escapeT = 6; G.bustT = 0;
   updateStars(); syncPolice();
   bigMsg('🎉 পুলিশকে ফাঁকি দিয়েছ!');
-  toast(`পালানোর বোনাস +৳${toBn(bonus)}`);
+  toast(`পালানোর বোনাস +৳${toBn(bonus)} · সম্মান +২`);
   AudioSys.success();
+  saveGame();
 }
 function doBusted() {
   if (G.over) return;
   G.over = true;
+  missionOnBusted();
   const fine = Math.max(100, Math.floor(G.money * 0.10));
   G.pendingFine = fine;
   $('bustedText').textContent = `পুলিশ তোমাকে থানায় নিয়ে গেছে। জরিমানা ৳${toBn(fine)} দিতে হবে।`;
@@ -1720,6 +1930,7 @@ function doBusted() {
 function doWasted() {
   if (G.over) return;
   G.over = true;
+  missionOnBusted();
   G.health = 0; updateHealth();
   const fee = Math.min(G.money, 200);
   G.pendingFine = fee;
@@ -1864,11 +2075,11 @@ window.addEventListener('pointercancel', camEnd);
 
 /* ---------------- ENTER / EXIT VEHICLES ---------------- */
 function nearestEnterable() {
-  let best = null, bd = 3.6;
+  let best = null, bd = 1e9;
   for (const v of vehicles) {
     if (v.mode !== 'parked') continue;
     const d = dist2d(player.x, player.z, v.x, v.z);
-    if (d < bd) { bd = d; best = v; }
+    if (d < v.radius + 1.5 && d < bd) { bd = d; best = v; }
   }
   return best;
 }
@@ -1880,7 +2091,8 @@ function enterVehicle(v) {
   $('enterBtn').textContent = '🚪 নামো';
   if (v.owner !== 'player' && !v.stolen) { v.stolen = true; onTheft(v); }
   else toast(v.owner === 'player' ? 'নিজের গাড়িতে উঠলে' : 'গাড়িতে উঠলে');
-  AudioSys.engineStart();
+  if (v.type === 'rickshaw') AudioSys.bell(); // no engine on a pedal rickshaw — just the bell
+  else AudioSys.engineStart();
   camYaw = v.heading + Math.PI;
   manualCamUntil = 0;
 }
@@ -1888,8 +2100,10 @@ function exitVehicle() {
   const v = player.vehicle;
   if (!v) return;
   v.mode = 'parked'; v.speed = 0;
+  v.mesh.rotation.z = 0; // straighten a leaning bike
   const sx = Math.cos(v.heading), sz = -Math.sin(v.heading); // left side
-  player.x = v.x + sx * 2.2; player.z = v.z + sz * 2.2;
+  const off = v.radius + 0.9;
+  player.x = v.x + sx * off; player.z = v.z + sz * off;
   player.y = 0; player.vy = 0; player.heading = v.heading;
   collideCircle(player, 0.55);
   player.mode = 'foot'; player.vehicle = null;
@@ -1964,6 +2178,14 @@ function updatePlayerFoot(dt, now) {
 }
 
 /* ---------------- DRIVING ---------------- */
+const VEH_STATS = {
+  sedan:    { maxF: 22, maxR: 7, steer: 1.65, sfDiv: 7,   accel: 1.0 },
+  cng:      { maxF: 15, maxR: 7, steer: 1.65, sfDiv: 7,   accel: 1.0 },
+  pickup:   { maxF: 19, maxR: 7, steer: 1.55, sfDiv: 7,   accel: 0.9 },
+  rickshaw: { maxF: 7.5, maxR: 3, steer: 2.9, sfDiv: 3.5, accel: 1.1 },
+  bus:      { maxF: 17, maxR: 5, steer: 1.0,  sfDiv: 9,   accel: 0.45 },
+  bike:     { maxF: 26, maxR: 6, steer: 2.3,  sfDiv: 6,   accel: 1.6 }
+};
 function spinWheels(v, dt) {
   const w = v.speed * dt / 0.36;
   for (const wh of v.wheels) wh.rotation.x += w;
@@ -1971,15 +2193,16 @@ function spinWheels(v, dt) {
 function updateDriving(dt, now) {
   const v = player.vehicle;
   if (!v) return;
-  const maxF = v.type === 'cng' ? 15 : v.type === 'pickup' ? 19 : 22;
-  const maxR = 7;
+  const ST = VEH_STATS[v.type] || VEH_STATS.sedan;
+  const maxF = ST.maxF;
+  const maxR = ST.maxR;
   const gas = gasHeld || keys.KeyW || keys.ArrowUp;
   const brake = brakeHeld || keys.KeyS || keys.ArrowDown;
   let steer = joy.x;
   if (keys.KeyA || keys.ArrowLeft) steer -= 1;
   if (keys.KeyD || keys.ArrowRight) steer += 1;
   steer = clamp(steer, -1, 1);
-  if (gas) v.speed += (maxF - v.speed) * dt * 0.5 + 5 * dt;
+  if (gas) v.speed += ((maxF - v.speed) * dt * 0.5 + 5 * dt) * ST.accel;
   else if (brake) {
     if (v.speed > 0.6) v.speed -= 20 * dt;
     else v.speed = Math.max(-maxR, v.speed - 8 * dt);
@@ -1989,8 +2212,8 @@ function updateDriving(dt, now) {
   }
   v.speed = clamp(v.speed, -maxR, maxF);
   if (Math.abs(v.speed) > 0.1) {
-    const sf = clamp(Math.abs(v.speed) / 7, 0, 1);
-    v.heading += steer * dt * 1.65 * sf * (v.speed >= 0 ? 1 : -1);
+    const sf = clamp(Math.abs(v.speed) / ST.sfDiv, 0, 1);
+    v.heading += steer * dt * ST.steer * sf * (v.speed >= 0 ? 1 : -1);
   }
   const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
   v.x += fx * v.speed * dt;
@@ -1998,7 +2221,7 @@ function updateDriving(dt, now) {
   v.z = Math.min(v.z, WATER_Z - 1);
   // building collision
   const speedBefore = v.speed;
-  if (collideCircle(v, 1.7)) {
+  if (collideCircle(v, v.type === 'bus' ? 2.4 : 1.7)) {
     if (Math.abs(speedBefore) > 4) onVehicleCrash(v);
     v.speed = Math.abs(speedBefore) > 4 ? -speedBefore * 0.22 : 0;
   }
@@ -2011,12 +2234,23 @@ function updateDriving(dt, now) {
     if (d < rr && d > 0.01) {
       const push = (rr - d);
       const ux = (v.x - o.x) / d, uz = (v.z - o.z) / d;
+      if (o.mode === 'rival') {
+        // gang business: ramming the rival hurts HIM, never raises wanted
+        v.x += ux * push * 0.6; v.z += uz * push * 0.6;
+        o.x -= ux * push * 0.25; o.z -= uz * push * 0.25;
+        if (Math.abs(v.speed) > 3) { damageRival(o, Math.abs(v.speed) * 1.7); v.speed *= 0.55; }
+        continue;
+      }
       v.x += ux * push * 0.7; v.z += uz * push * 0.7;
-      if (o.mode === 'traffic') { o.stunT = 1.4; o.x -= ux * push * 0.3; o.z -= uz * push * 0.3; }
+      if (o.mode === 'traffic') {
+        o.stunT = v.type === 'bus' ? 2.2 : 1.4;
+        const pf = v.type === 'bus' ? 0.85 : 0.3; // a bus shoves traffic aside
+        o.x -= ux * push * pf; o.z -= uz * push * pf;
+      }
       if (Math.abs(v.speed) > 3.5) {
         if (o.mode === 'police') onVehicleCrash(v, 'police');
         else onVehicleCrash(v);
-        v.speed *= 0.45;
+        v.speed *= v.type === 'bus' ? 0.7 : 0.45;
       }
     }
   }
@@ -2027,6 +2261,8 @@ function updateDriving(dt, now) {
   }
   v.mesh.position.set(v.x, 0, v.z);
   v.mesh.rotation.y = v.heading;
+  // a bike leans hard into its turns
+  v.mesh.rotation.z = v.type === 'bike' ? clamp(-steer * clamp(Math.abs(v.speed) / maxF, 0, 1), -1, 1) * 0.38 : 0;
   spinWheels(v, dt);
   v.brakeMat.color.setHex(brake || (gas && v.speed < 0) ? 0xff3333 : 0x661111);
   AudioSys.engineSet(clamp(Math.abs(v.speed) / maxF, 0, 1), gas ? 1 : 0);
@@ -2201,6 +2437,19 @@ function drawMinimap(now) {
     g.beginPath(); g.arc(W2(p.x), W2(p.z), 3.6, 0, 7); g.fill();
     g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.stroke();
   }
+  // hideout + shop markers (Phase 2)
+  g.fillStyle = '#241a12'; g.fillRect(W2(HIDEOUT_POS.x) - 4, W2(HIDEOUT_POS.z) - 4, 8, 8);
+  g.strokeStyle = '#ffd54f'; g.lineWidth = 1.2; g.strokeRect(W2(HIDEOUT_POS.x) - 4, W2(HIDEOUT_POS.z) - 4, 8, 8);
+  g.fillStyle = '#fb8c00'; g.fillRect(W2(GARAGE_POS.x) - 3, W2(GARAGE_POS.z) - 3, 6, 6);
+  g.fillStyle = '#66bb6a'; g.fillRect(W2(FOOD_POS.x) - 3, W2(FOOD_POS.z) - 3, 6, 6);
+  g.fillStyle = '#ab47bc'; g.fillRect(W2(CLOTH_POS.x) - 3, W2(CLOTH_POS.z) - 3, 6, 6);
+  // mission target — pulsing gold blip
+  const mt = missionTargetPos();
+  if (mt) {
+    g.fillStyle = '#ffd54f';
+    g.beginPath(); g.arc(W2(mt.x), W2(mt.z), 3.4 + Math.sin(now * 0.012) * 1.1, 0, 7); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.stroke();
+  }
   // player arrow
   const fp = focusPos();
   const hd = player.mode === 'drive' && player.vehicle ? player.vehicle.heading : player.heading;
@@ -2214,12 +2463,506 @@ function drawMinimap(now) {
   g.restore();
 }
 
+/* ================================================================
+   PHASE 2 — HIDEOUT MISSIONS · RESPECT · SHOPS · NEW VEHICLES glue
+   ================================================================ */
+const MISSIONS = [
+  { id: 'del1', type: 'delivery', title: '📦 ডেলিভারি ১ — মতিঝিলের প্যাকেজ', desc: 'গাড়ি নিয়ে মতিঝিলের মার্কারে প্যাকেজ পৌঁছে দাও, সময়ের মধ্যে।', pay: 600, respect: 5, need: 0, time: 75, tx: 96, tz: -60 },
+  { id: 'pick1', type: 'pickup', title: '🚖 লোক পৌঁছানো ১ — রফিক ভাই', desc: 'শাহবাগ থেকে রফিক ভাইকে তুলে মতিঝিলে নামিয়ে দাও।', pay: 700, respect: 6, need: 0, time: 100, px: 3.5, pz: -40, dx: 96, dz: 20 },
+  { id: 'col1', type: 'collect', title: '💰 সংগ্রহ — ছড়ানো টাকার ড্রপ', desc: 'শহরের ৫ জায়গায় ফেলে রাখা টাকার ড্রপগুলো সময়ের মধ্যে তুলে নাও।', pay: 800, respect: 7, need: 0, time: 120, drops: [[96, -20], [-48, -70], [0, 104], [60, 48], [-96, 60]] },
+  { id: 'ram1', type: 'ram', title: '💥 ধাক্কা — প্রতিদ্বন্দ্বীর গাড়ি', desc: 'বেগুনি গাড়িটাকে ধাক্কা দিয়ে থামাও! ওর HP শেষ হলেই জিত। (এটা গ্যাংয়ের কাজ — ওয়ান্টেড বাড়বে না)', pay: 1100, respect: 10, need: 0, time: 150 },
+  { id: 'del2', type: 'delivery', title: '📦 ডেলিভারি ২ — সদরঘাটের মাল', desc: 'নদীর ঘাটে মাল পৌঁছে দাও — রাস্তা লম্বা, সময় কম।', pay: 900, respect: 8, need: 0, time: 90, tx: 0, tz: 104 },
+  { id: 'pick2', type: 'pickup', title: '🕶️ লোক পৌঁছানো ২ — গোপন যাত্রী', desc: 'বস্তি থেকে গোপন যাত্রীকে গুলশানে পৌঁছে দাও। সাবধান — তুললেই পুলিশ পিছু নিতে পারে!', pay: 1000, respect: 10, need: 10, time: 110, px: -48, pz: 70, dx: 60, dz: 48, hot: true },
+  { id: 'esc1', type: 'escape', title: '🏃 পালাও! — আস্তানায় ফিরো', desc: 'মিশন শুরু হলেই ৩ স্টার ওয়ান্টেড! পুলিশকে হারিয়ে আস্তানায় ফিরে এসো।', pay: 1200, respect: 12, need: 25, time: 0 },
+  { id: 'del3', type: 'delivery', title: '👑 শেষ ডেলিভারি — বড় মাল', desc: 'উত্তর ঢাকায় বড় মালের ডেলিভারি। বসদের কাজ — ভুল করা চলবে না।', pay: 1500, respect: 15, need: 40, time: 95, tx: -96, tz: -92 }
+];
+const OUTFITS = [
+  { css: '#23272c', name: 'কালো বেসিক', price: 0 },
+  { css: '#c0392b', name: 'লাল গ্যাং শার্ট', price: 200 },
+  { css: '#d6336c', name: 'গোলাপি স্টাইল', price: 250 },
+  { css: '#205a9e', name: 'নীল ডেনিম লুক', price: 300 },
+  { css: '#b8860b', name: 'সোনালি বস', price: 500 }
+];
+const VEH_TYPE_NAMES = { sedan: 'প্রাইভেট কার', cng: 'সিএনজি', pickup: 'পিকআপ', bus: 'বাস', bike: 'মোটরসাইকেল', rickshaw: 'রিকশা' };
+const M = { active: null, dropMeshes: [], passengerGrp: null, rival: null, runner: null, objT: 0 };
+
+/* hideout trigger ring + floating label */
+const hideoutRing = new THREE.Mesh(new THREE.RingGeometry(2.3, 3.1, 28),
+  new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+hideoutRing.rotation.x = -Math.PI / 2;
+hideoutRing.position.set(HIDEOUT_FRONT.x, 0.06, HIDEOUT_FRONT.z);
+scene.add(hideoutRing);
+const hideoutLabel = makeNameSprite('▶ মিশন', '#ffd54f');
+hideoutLabel.position.set(HIDEOUT_FRONT.x, 2.7, HIDEOUT_FRONT.z);
+scene.add(hideoutLabel);
+
+/* mission target beacon — a pillar of light */
+const beaconMat = new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
+const beacon = new THREE.Group();
+const beaconPillar = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 17, 18, 1, true), beaconMat);
+beaconPillar.position.y = 8.5; beacon.add(beaconPillar);
+const beaconRing = new THREE.Mesh(new THREE.RingGeometry(2.0, 2.7, 26),
+  new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+beaconRing.rotation.x = -Math.PI / 2; beaconRing.position.y = 0.07; beacon.add(beaconRing);
+beacon.visible = false;
+scene.add(beacon);
+function setBeacon(x, z) { beacon.position.set(x, 0, z); beacon.visible = true; }
+function hideBeacon() { beacon.visible = false; }
+
+function showObjective() { $('objective').classList.add('show'); }
+function hideObjective() { $('objective').classList.remove('show'); }
+function missionTargetPos() {
+  if (!M.active) return null;
+  const a = M.active;
+  if (a.def.type === 'ram') return M.rival ? { x: M.rival.x, z: M.rival.z } : null;
+  if (a.def.type === 'collect') {
+    const fp = focusPos();
+    let best = null, bd = 1e9;
+    for (const d of M.dropMeshes) {
+      if (d.taken) continue;
+      const dd = dist2d(fp.x, fp.z, d.x, d.z);
+      if (dd < bd) { bd = dd; best = d; }
+    }
+    return best ? { x: best.x, z: best.z } : null;
+  }
+  return a.target || null;
+}
+
+/* ---------------- MISSION PANEL ---------------- */
+function openMissionPanel() {
+  renderMissionList();
+  $('missionOverlay').classList.remove('hidden');
+  G.over = true;
+}
+function closeMissionPanel() {
+  $('missionOverlay').classList.add('hidden');
+  G.over = false;
+}
+$('missionClose').addEventListener('click', closeMissionPanel);
+function renderMissionList() {
+  $('mRespectVal').textContent = toBn(G.respect);
+  $('mMoneyVal').textContent = fmtMoney(G.money);
+  const list = $('missionList');
+  list.innerHTML = '';
+  for (const def of MISSIONS) {
+    const done = G.missionsDone.includes(def.id);
+    const locked = G.respect < def.need;
+    const div = document.createElement('div');
+    div.className = 'mItem' + (done ? ' done' : '') + (locked ? ' locked' : '');
+    const payTxt = done ? `আবার খেললে ৳${toBn(Math.floor(def.pay / 2))}` : `পুরস্কার ৳${toBn(def.pay)}`;
+    div.innerHTML = `<h3>${done ? '✅ ' : ''}${def.title}</h3><p>${def.desc}<br>💰 ${payTxt} · 🤝 সম্মান +${toBn(def.respect)}${def.need ? ` · প্রয়োজনীয় সম্মান ${toBn(def.need)}` : ''}</p>`;
+    const btn = document.createElement('button');
+    if (locked) { btn.textContent = `🔒 সম্মান ${toBn(def.need)} লাগবে`; btn.disabled = true; }
+    else {
+      btn.textContent = done ? '↻ আবার খেলো' : '▶ শুরু করো';
+      btn.addEventListener('click', () => { closeMissionPanel(); startMission(def.id); });
+    }
+    div.appendChild(btn);
+    list.appendChild(div);
+  }
+}
+let hideoutIn = false, hideoutCd = 0, hideoutBlocked = false;
+function updateHideout(dt, now) {
+  hideoutRing.material.opacity = 0.6 + Math.sin(now * 0.005) * 0.25;
+  if (hideoutCd > 0) hideoutCd -= dt;
+  if (M.active) { hideoutIn = false; hideoutBlocked = false; return; }
+  const fp = focusPos();
+  const inside = dist2d(fp.x, fp.z, HIDEOUT_FRONT.x, HIDEOUT_FRONT.z) < 3.4;
+  if (inside) {
+    if (G.wanted > 0) {
+      if (!hideoutIn && hideoutCd <= 0) { toast('🚔 পুলিশ পেছনে আছে — মিশন শুরু হবে না! আগে পালাও'); hideoutCd = 4; }
+      hideoutIn = true; hideoutBlocked = true;
+    } else if (!hideoutIn || hideoutBlocked) {
+      // fresh entry, or the player shook the police while standing here
+      hideoutIn = true; hideoutBlocked = false;
+      openMissionPanel();
+    }
+  } else { hideoutIn = false; hideoutBlocked = false; }
+}
+
+/* ---------------- MISSION LIFECYCLE ---------------- */
+function startMission(id) {
+  const def = MISSIONS.find(m => m.id === id);
+  if (!def || M.active || G.over) return false;
+  if (G.wanted > 0) { toast('🚔 পুলিশ পেছনে আছে — মিশন শুরু হবে না!'); return false; }
+  if (G.respect < def.need) { toast(`🔒 এই মিশনে সম্মান ${toBn(def.need)} লাগবে`); return false; }
+  const a = { def, stage: 'go', tLeft: def.time > 0 ? def.time : null, target: null, dropsLeft: 0 };
+  M.active = a;
+  if (def.type === 'delivery') {
+    a.target = { x: def.tx, z: def.tz };
+    setBeacon(def.tx, def.tz);
+    toast('📦 প্যাকেজ তুলেছ — মার্কারে পৌঁছে দাও!');
+  } else if (def.type === 'pickup') {
+    a.stage = 'pickup';
+    a.target = { x: def.px, z: def.pz };
+    setBeacon(def.px, def.pz);
+    const grp = makeCharacter({ colorCss: '#7a5c2e', seed: 'passenger|' + def.id, kind: 'npcM' });
+    grp.position.set(def.px, 0, def.pz);
+    scene.add(grp);
+    M.passengerGrp = grp;
+    showBubble(grp.userData.bubble, 'ভাই, তাড়াতাড়ি আসো!', 3000);
+    toast('🚖 যাত্রী অপেক্ষা করছে — গাড়ি নিয়ে যাও!');
+  } else if (def.type === 'escape') {
+    a.target = { x: HIDEOUT_FRONT.x, z: HIDEOUT_FRONT.z };
+    setBeacon(HIDEOUT_FRONT.x, HIDEOUT_FRONT.z);
+    addWanted(3, '🚨 পুলিশ পেছনে! হারিয়ে আস্তানায় ফিরো!');
+  } else if (def.type === 'ram') {
+    const v = spawnVehicle('sedan', 0x8e24aa, 0, 0, 0, 'rival');
+    v.loop = LOOPS[1]; v.s = 0.3 * v.loop.total; v.baseSpeed = 9.5; v.hp = 100;
+    const p = loopPos(v.loop, v.s);
+    v.x = p.x; v.z = p.z; v.heading = p.heading;
+    v.mesh.position.set(p.x, 0, p.z); v.mesh.rotation.y = p.heading;
+    makeHpBar(v);
+    M.rival = v;
+    toast('💥 বেগুনি গাড়িটাকে ধাক্কা দিয়ে থামাও!');
+  } else if (def.type === 'collect') {
+    const dropGeo = mergeVC([
+      { geo: BOX(0.62, 0.26, 0.42), color: 0xd4a017, y: 0.13 },
+      { geo: BOX(0.64, 0.27, 0.14), color: 0xfff3b0, y: 0.13 }
+    ]);
+    for (const [x, z] of def.drops) {
+      const mesh = new THREE.Mesh(dropGeo, vcMat);
+      mesh.position.set(x, 0.55, z);
+      scene.add(mesh);
+      M.dropMeshes.push({ mesh, x, z, taken: false });
+    }
+    a.dropsLeft = def.drops.length;
+    const t0 = missionTargetPos();
+    if (t0) setBeacon(t0.x, t0.z);
+    toast('💰 ৫টা টাকার ড্রপ ছড়ানো আছে — সবগুলো তোলো!');
+  }
+  showObjective();
+  AudioSys.chime();
+  return true;
+}
+function cleanupMission() {
+  hideBeacon();
+  for (const d of M.dropMeshes) scene.remove(d.mesh);
+  M.dropMeshes = [];
+  if (M.passengerGrp) { scene.remove(M.passengerGrp); M.passengerGrp = null; }
+  if (M.rival) {
+    const i = vehicles.indexOf(M.rival);
+    if (i >= 0) vehicles.splice(i, 1);
+    scene.remove(M.rival.mesh);
+    M.rival = null;
+  }
+  M.active = null;
+  hideObjective();
+}
+function completeMission() {
+  const a = M.active;
+  if (!a) return;
+  const def = a.def;
+  const firstTime = !G.missionsDone.includes(def.id);
+  const pay = firstTime ? def.pay : Math.floor(def.pay / 2);
+  const respGain = firstTime ? def.respect : Math.floor(def.respect / 2);
+  G.money += pay; updateMoney();
+  G.respect += respGain; updateRespect();
+  if (firstTime) G.missionsDone.push(def.id);
+  bigMsg('✅ মিশন সফল!');
+  toast(`💰 +৳${toBn(pay)} · 🤝 সম্মান +${toBn(respGain)}`);
+  AudioSys.success();
+  cleanupMission();
+  saveGame();
+}
+function failMission(reason) {
+  if (!M.active) return;
+  toast(reason + ' — মিশন ব্যর্থ!');
+  AudioSys.fail();
+  cleanupMission();
+}
+function missionOnBusted() {
+  if (!M.active) return;
+  cleanupMission();
+  toast('🚔 ধরা পড়ায় মিশন বাতিল হয়ে গেছে!');
+}
+$('abandonBtn').addEventListener('click', () => { if (M.active) failMission('🚪 তুমি মিশন ছেড়ে দিলে'); });
+
+/* rival HP bar sprite */
+function makeHpBar(v) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 22;
+  const tex = new THREE.CanvasTexture(c);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sp.scale.set(3.4, 0.58, 1);
+  sp.position.y = 2.9;
+  v.mesh.add(sp);
+  v.hpBar = { c, tex };
+  drawHpBar(v);
+}
+function drawHpBar(v) {
+  if (!v.hpBar) return;
+  const g = v.hpBar.c.getContext('2d');
+  const frac = clamp(v.hp / 100, 0, 1);
+  g.clearRect(0, 0, 128, 22);
+  g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(0, 0, 128, 22);
+  g.fillStyle = frac > 0.5 ? '#7ee787' : frac > 0.25 ? '#ffd54f' : '#ff5252';
+  g.fillRect(2, 2, 124 * frac, 18);
+  v.hpBar.tex.needsUpdate = true;
+}
+function damageRival(v, dmg) {
+  if (!M.active || M.active.def.type !== 'ram' || v.mode !== 'rival') return;
+  v.hp -= dmg;
+  drawHpBar(v);
+  burstSparks(v.x, 0.9, v.z, 8);
+  AudioSys.crash(0.5);
+  if (v.hp <= 0) {
+    v.hp = 0; drawHpBar(v);
+    v.mode = 'dead'; v.speed = 0;
+    // the driver hops out and runs for it
+    const grp = makeCharacter({ colorCss: '#8e24aa', seed: 'rivaldriver', kind: 'npcM' });
+    grp.position.set(v.x + 2, 0, v.z);
+    scene.add(grp);
+    showBubble(grp.userData.bubble, 'পালাই! পালাই!', 2200);
+    const fp = focusPos();
+    const away = Math.atan2(v.x - fp.x, v.z - fp.z);
+    M.runner = { grp, x: v.x + 2, z: v.z, heading: away, t: 6 };
+    completeMission();
+  }
+}
+function updateRunner(dt, now) {
+  const r = M.runner;
+  if (!r) return;
+  r.t -= dt;
+  r.x += Math.sin(r.heading) * 5.2 * dt;
+  r.z += Math.cos(r.heading) * 5.2 * dt;
+  collideCircle(r, 0.4);
+  r.grp.position.set(r.x, 0, r.z);
+  r.grp.rotation.y = r.heading;
+  animateAvatar(r.grp, 0.95, dt, now);
+  const u = r.grp.userData;
+  if (u.bubble.visible && now > u.bubble.userData.hideAt) u.bubble.visible = false;
+  if (r.t <= 0) { scene.remove(r.grp); M.runner = null; }
+}
+
+function updateMission(dt, now) {
+  updateRunner(dt, now);
+  const a = M.active;
+  if (!a) return;
+  beaconMat.opacity = 0.24 + Math.sin(now * 0.005) * 0.1;
+  for (const d of M.dropMeshes) if (!d.taken) d.mesh.rotation.y += dt * 2.4;
+  if (a.tLeft !== null) {
+    a.tLeft -= dt;
+    if (a.tLeft <= 0) { failMission('⏰ সময় শেষ!'); return; }
+  }
+  const fp = focusPos();
+  const def = a.def;
+  if (def.type === 'delivery') {
+    if (player.mode === 'drive' && dist2d(fp.x, fp.z, def.tx, def.tz) < 6.5) { completeMission(); return; }
+  } else if (def.type === 'pickup') {
+    if (a.stage === 'pickup') {
+      if (player.mode === 'drive' && dist2d(fp.x, fp.z, def.px, def.pz) < 5.5) {
+        if (M.passengerGrp) { scene.remove(M.passengerGrp); M.passengerGrp = null; }
+        toast('🧑 যাত্রী: "চলো ভাই! তাড়াতাড়ি চলো!"');
+        AudioSys.chime();
+        if (def.hot) addWanted(1, '🚨 যাত্রীকে তুলতে দেখে পুলিশ পিছু নিয়েছে!');
+        a.stage = 'drop';
+        a.target = { x: def.dx, z: def.dz };
+        setBeacon(def.dx, def.dz);
+      }
+    } else if (a.stage === 'drop') {
+      if (dist2d(fp.x, fp.z, def.dx, def.dz) < 6.5) { completeMission(); return; }
+    }
+  } else if (def.type === 'escape') {
+    if (G.wanted === 0 && dist2d(fp.x, fp.z, HIDEOUT_FRONT.x, HIDEOUT_FRONT.z) < 6) { completeMission(); return; }
+  } else if (def.type === 'collect') {
+    for (const d of M.dropMeshes) {
+      if (d.taken) continue;
+      if (dist2d(fp.x, fp.z, d.x, d.z) < 2.8) {
+        d.taken = true;
+        scene.remove(d.mesh);
+        a.dropsLeft--;
+        AudioSys.chime();
+        if (a.dropsLeft <= 0) { completeMission(); return; }
+        toast(`💰 ড্রপ পেলে! বাকি ${toBn(a.dropsLeft)}টা`);
+        const t = missionTargetPos();
+        if (t) setBeacon(t.x, t.z);
+      }
+    }
+  }
+  // objective line (throttled)
+  M.objT -= dt;
+  if (M.objT <= 0) {
+    M.objT = 0.12;
+    const t = missionTargetPos();
+    const dTxt = t ? ` · ${toBn(Math.round(dist2d(fp.x, fp.z, t.x, t.z)))} মি` : '';
+    const timeTxt = a.tLeft !== null ? ` · ⏱ ${toBn(Math.max(0, Math.ceil(a.tLeft)))} সে` : '';
+    let label;
+    if (def.type === 'delivery') label = '🎯 ডেলিভারি — গাড়ি নিয়ে মার্কারে যাও';
+    else if (def.type === 'pickup') label = a.stage === 'pickup' ? '🎯 যাত্রীকে তুলতে যাও' : '🎯 যাত্রীকে গন্তব্যে নামাও';
+    else if (def.type === 'escape') label = G.wanted > 0 ? '🎯 পুলিশকে হারিয়ে আস্তানায় ফিরো' : '🎯 আস্তানায় ঢুকে পড়ো!';
+    else if (def.type === 'ram') label = `🎯 প্রতিদ্বন্দ্বীর গাড়িতে ধাক্কা দাও! HP ${toBn(Math.max(0, Math.ceil(M.rival ? M.rival.hp : 0)))}%`;
+    else label = `🎯 টাকার ড্রপ তোলো — বাকি ${toBn(a.dropsLeft)}টা`;
+    $('objectiveText').textContent = label + dTxt + timeTxt;
+  }
+}
+
+/* ---------------- SHOPS ---------------- */
+let currentShop = null, openShopId = null;
+function setShopBtn(id) {
+  if (id === currentShop) return;
+  currentShop = id;
+  const b = $('shopBtn');
+  if (!id) { b.classList.remove('show'); return; }
+  b.textContent = id === 'garage' ? '🔧 গ্যারেজ' : id === 'food' ? '🍛 খাবার খাও' : '👕 পোশাক কিনো';
+  b.classList.add('show');
+}
+function updateShopProximity() {
+  if (!G.started || G.over) { setShopBtn(null); return; }
+  const fp = focusPos();
+  let found = null;
+  if (player.mode === 'drive' && dist2d(fp.x, fp.z, GARAGE_FRONT.x, GARAGE_FRONT.z) < 7.5) found = 'garage';
+  else if (player.mode === 'foot' && dist2d(fp.x, fp.z, FOOD_FRONT.x, FOOD_FRONT.z) < 4.2) found = 'food';
+  else if (player.mode === 'foot' && dist2d(fp.x, fp.z, CLOTH_FRONT.x, CLOTH_FRONT.z) < 4.2) found = 'cloth';
+  setShopBtn(found);
+}
+$('shopBtn').addEventListener('click', () => { if (currentShop) openShop(currentShop); });
+function openShop(id) {
+  openShopId = id;
+  renderShop();
+  $('shopOverlay').classList.remove('hidden');
+  G.over = true;
+}
+function closeShop() {
+  $('shopOverlay').classList.add('hidden');
+  openShopId = null;
+  G.over = false;
+}
+$('shopClose').addEventListener('click', closeShop);
+function resprayVehicle(v) {
+  const pool = SEDAN_COLORS.filter(c => c !== v.color);
+  const newColor = pool[Math.floor(Math.random() * pool.length)];
+  const old = v.mesh;
+  const nm = makeVehicleMesh(v.type, newColor, v.police);
+  nm.position.copy(old.position);
+  nm.rotation.copy(old.rotation);
+  scene.remove(old);
+  scene.add(nm);
+  v.mesh = nm; v.color = newColor;
+  v.wheels = nm.userData.wheels; v.brakeMat = nm.userData.brakeMat;
+  v.lightMats = nm.userData.lightMats || null;
+}
+function shopActionRepair() {
+  const v = player.vehicle;
+  if (!v || player.mode !== 'drive' || v.hp >= 100 || G.money < 150) return false;
+  G.money -= 150; updateMoney();
+  v.hp = 100; v.lowHpT = 0;
+  AudioSys.chime();
+  toast('🔧 গাড়ি একদম নতুনের মতো হয়ে গেছে!');
+  saveGame();
+  return true;
+}
+function shopActionRespray() {
+  const v = player.vehicle;
+  if (!v || player.mode !== 'drive' || v.type === 'rickshaw' || G.money < 300) return false;
+  G.money -= 300; updateMoney();
+  resprayVehicle(v);
+  if (G.wanted > 0) { G.wanted = 0; G.escapeT = 6; G.bustT = 0; updateStars(); syncPolice(); }
+  AudioSys.success();
+  toast('🎨 নতুন রঙ! পুলিশ আর চিনতে পারবে না');
+  saveGame();
+  return true;
+}
+function shopActionFood() {
+  if (player.mode !== 'foot' || G.health >= 100 || G.money < 50) return false;
+  G.money -= 50; updateMoney();
+  G.health = 100; updateHealth();
+  AudioSys.chime();
+  toast('🍛 পেট ভরে খেলে! স্বাস্থ্য একদম পুরো');
+  saveGame();
+  return true;
+}
+function applyOutfit(css) {
+  if (!OUTFITS.some(o => o.css === css)) return false;
+  G.shirtCss = css;
+  if (player.avatar) {
+    const old = player.avatar;
+    const na = makeCharacter({ colorCss: css, name: player.name, seed: 'player|' + player.name, kind: 'player' });
+    na.position.copy(old.position);
+    na.rotation.copy(old.rotation);
+    scene.remove(old);
+    scene.add(na);
+    player.avatar = na;
+  }
+  saveGame();
+  return true;
+}
+function buyOutfit(css) {
+  const o = OUTFITS.find(x => x.css === css);
+  if (!o || G.outfitsOwned.includes(css) || G.money < o.price) return false;
+  G.money -= o.price; updateMoney();
+  G.outfitsOwned.push(css);
+  applyOutfit(css);
+  toast(`👕 নতুন পোশাক কিনলে: ${o.name}!`);
+  AudioSys.chime();
+  return true;
+}
+function renderShop() {
+  const id = openShopId;
+  $('shopMoneyVal').textContent = fmtMoney(G.money);
+  const body = $('shopBody');
+  body.innerHTML = '';
+  if (id === 'garage') {
+    $('shopTitle').textContent = '🔧 গ্যারেজ — মেরামত ও রেসপ্রে';
+    const v = player.vehicle;
+    if (!v || player.mode !== 'drive') {
+      body.innerHTML = '<p class="shopNote">গাড়ি চালিয়ে গ্যারেজের সামনে এসো — তারপর মেরামত বা রেসপ্রে করা যাবে।</p>';
+      return;
+    }
+    const note = document.createElement('p');
+    note.className = 'shopNote';
+    note.textContent = `তোমার ${VEH_TYPE_NAMES[v.type] || 'গাড়ি'} — অবস্থা: ${toBn(Math.round(v.hp))}%`;
+    body.appendChild(note);
+    const b1 = document.createElement('button');
+    b1.className = 'shopAct';
+    b1.textContent = '🔧 মেরামত করো — ৳১৫০ (গাড়ি পুরো ঠিক)';
+    b1.disabled = v.hp >= 100 || G.money < 150;
+    b1.addEventListener('click', () => { shopActionRepair(); renderShop(); });
+    body.appendChild(b1);
+    const b2 = document.createElement('button');
+    b2.className = 'shopAct';
+    b2.textContent = '🎨 রেসপ্রে — ৳৩০০ (নতুন রঙ + ওয়ান্টেড শেষ!)';
+    b2.disabled = v.type === 'rickshaw' || G.money < 300;
+    b2.addEventListener('click', () => { shopActionRespray(); renderShop(); });
+    body.appendChild(b2);
+    if (v.type === 'rickshaw') {
+      const n2 = document.createElement('p');
+      n2.className = 'shopNote';
+      n2.textContent = 'রিকশায় রেসপ্রে হয় না — মোটরগাড়ি নিয়ে এসো।';
+      body.appendChild(n2);
+    }
+  } else if (id === 'food') {
+    $('shopTitle').textContent = '🍛 খাবারের দোকান';
+    const note = document.createElement('p');
+    note.className = 'shopNote';
+    note.textContent = `তোমার স্বাস্থ্য: ${toBn(Math.round(G.health))}% — পেট ভরে খেলে পুরো সেরে যাবে।`;
+    body.appendChild(note);
+    const b = document.createElement('button');
+    b.className = 'shopAct';
+    b.textContent = '🍛 পেট ভরে খাও — ৳৫০';
+    b.disabled = G.health >= 100 || G.money < 50;
+    b.addEventListener('click', () => { shopActionFood(); renderShop(); });
+    body.appendChild(b);
+  } else if (id === 'cloth') {
+    $('shopTitle').textContent = '👕 পোশাকের দোকান';
+    for (const o of OUTFITS) {
+      const owned = G.outfitsOwned.includes(o.css);
+      const worn = G.shirtCss === o.css;
+      const b = document.createElement('button');
+      b.className = 'shopAct';
+      b.textContent = worn ? `✓ পরা আছে — ${o.name}` : owned ? `পরো — ${o.name}` : `কিনো — ${o.name} · ৳${toBn(o.price)}`;
+      b.disabled = worn || (!owned && G.money < o.price);
+      b.addEventListener('click', () => { if (owned) applyOutfit(o.css); else buyOutfit(o.css); renderShop(); });
+      body.appendChild(b);
+    }
+  }
+}
+
 /* ---------------- START / MENU WIRING ---------------- */
 function startGame() {
   if (G.started) return;
   const nm = $('nameInput').value.trim();
   player.name = nm || player.name || 'লিমন';
-  player.avatar = makeCharacter({ colorCss: '#23272c', name: player.name, seed: 'player|' + player.name, kind: 'player' });
+  player.avatar = makeCharacter({ colorCss: G.shirtCss || '#23272c', name: player.name, seed: 'player|' + player.name, kind: 'player' });
   player.avatar.position.set(player.x, 0, player.z);
   player.avatar.rotation.y = player.heading;
   scene.add(player.avatar);
@@ -2227,7 +2970,7 @@ function startGame() {
   document.body.classList.add('playing');
   $('startOverlay').classList.add('hidden');
   camYaw = player.heading + Math.PI;
-  updateMoney(); updateHealth(); updateStars();
+  updateMoney(); updateHealth(); updateStars(); updateRespect();
   const d = districtAt(player.x, player.z);
   G.district = d; zoneToast(d);
   toast(save && save.cashTaken ? 'সেভ লোড হয়েছে — স্বাগতম ফিরে!' : 'ঢাকায় স্বাগতম, ' + player.name + '!');
@@ -2273,10 +3016,13 @@ function loop() {
   if (G.started && !G.over) {
     if (player.mode === 'drive') updateDriving(dt, now);
     else updatePlayerFoot(dt, now);
-    for (const v of vehicles) if (v.mode === 'traffic') updateTraffic(v, dt);
+    for (const v of vehicles) if (v.mode === 'traffic' || v.mode === 'rival') updateTraffic(v, dt);
     for (const p of policeCars) updatePolice(p, dt, now);
     for (const ped of peds) updatePed(ped, dt, now);
     updateWanted(dt);
+    updateMission(dt, now);
+    updateHideout(dt, now);
+    updateShopProximity();
     // health regen after 5 s calm
     if (G.health > 0 && G.health < 100 && now / 1000 - G.lastDamageAt > 5) {
       G.health = Math.min(100, G.health + 8 * dt);
@@ -2321,7 +3067,17 @@ window.__game = {
       mode: player.mode, x: fp.x, z: fp.z,
       speed: player.vehicle ? player.vehicle.speed : 0,
       policeActive: policeCars.filter(p => p.active).length,
-      district: G.district, escapeT: G.escapeT, bustT: G.bustT
+      district: G.district, escapeT: G.escapeT, bustT: G.bustT,
+      respect: G.respect, shirt: G.shirtCss,
+      missionsDone: G.missionsDone.slice(), outfitsOwned: G.outfitsOwned.slice(),
+      mission: M.active ? {
+        id: M.active.def.id, stage: M.active.stage, tLeft: M.active.tLeft,
+        dropsLeft: M.active.dropsLeft, target: missionTargetPos()
+      } : null,
+      vehicleType: player.vehicle ? player.vehicle.type : null,
+      vehicleHp: player.vehicle ? Math.round(player.vehicle.hp) : null,
+      rivalHp: M.rival ? Math.round(M.rival.hp) : null,
+      drawCalls: renderer.info.render.calls
     };
   },
   teleport(x, z) {
@@ -2340,7 +3096,28 @@ window.__game = {
   exitVehicle,
   nearestEnterable,
   collectCashAt(i) { if (cashBundles[i]) collectCash(cashBundles[i]); },
-  damage
+  damage,
+  /* Phase 2 hooks */
+  MISSIONS, OUTFITS, HIDEOUT_FRONT, GARAGE_FRONT, FOOD_FRONT, CLOTH_FRONT,
+  missionState: () => M,
+  hideoutState: () => ({ hideoutIn, hideoutCd, hideoutBlocked }),
+  startMission,
+  abandonMission() { if (M.active) { failMission('🚪 টেস্ট'); return true; } return false; },
+  openMissions: openMissionPanel,
+  missionTargetPos,
+  setRespect(n) { n = Number(n); if (Number.isFinite(n) && n >= 0) { G.respect = Math.floor(n); updateRespect(); } },
+  vehicleOfType(t) { return vehicles.find(v => v.type === t && v.mode === 'parked') || vehicles.find(v => v.type === t) || null; },
+  setVehicleHp(n) { if (player.vehicle && Number.isFinite(n)) player.vehicle.hp = clamp(n, 0, 100); },
+  rival: () => M.rival,
+  damageRival(n) { if (M.rival) damageRival(M.rival, Number(n) || 0); },
+  dropsPos: () => M.dropMeshes.filter(d => !d.taken).map(d => ({ x: d.x, z: d.z })),
+  garageRepair: shopActionRepair,
+  garageRespray: shopActionRespray,
+  eatFood: shopActionFood,
+  buyOutfit,
+  wearOutfit: css => applyOutfit(css),
+  openShop,
+  shopProximity: () => currentShop
 };
 </script>
 </body>
