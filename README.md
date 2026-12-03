@@ -187,6 +187,62 @@ the rickshaw.
   faster at 5★, and +10% timer grace on the two tightest missions
   (del3 95→105 s, chain1 240→264 s). Everything else unchanged.
 
+## Phase 5 — পূর্ণতা প্যাক (the "everything they have" pack)
+
+Ordered after a comparison with a certain Play Store gangster game —
+same gameplay structure, original Bangladeshi build, still fully
+offline and still cartoon-stylised (sparks and dazed falls, no gore).
+
+- **🪖 সেনানিবাস (military base):** the south-east corner is now a
+  fenced base — gate, watchtower, two barracks, a helipad, two army
+  trucks and **the tank**. Soldiers stand at posts (decorative).
+  Taking a military vehicle = theft, instant **3★**.
+- **🛡️ ট্যাংক:** very slow, near-indestructible, crushes traffic
+  cars aside (drivers flee). The turret tracks your camera aim; the
+  cannon (💥 button / F) fires an arcing shell — dust burst, nearby
+  cars bounce, gang members fall dazed. 1.2 s cooldown, synth boom.
+  Firing near witnesses = **+2★**.
+- **🚁 হেলিকপ্টার:** on the helipad. গ্যাস = rise (auto-hover),
+  joystick/steering = fly, ব্রেক = descend. Land on streets **or
+  rooftops** (exit on a roof and you climb down the stairs at the
+  building's edge; re-enter the same way). Hard building hits and
+  hard landings damage it. Police can't bust you mid-air.
+- **🔫 অস্ত্রের দোকান (gun shop, বাজার):** পিস্তল ৳২,৫০০ (ammo
+  ৳১০০/১০ rounds) and রকেট লঞ্চার ৳৮,০০০ (৳৫০০/৫ rockets). On foot
+  you get weapon chips 👊/🔫/🚀 + a fire button with mobile-friendly
+  auto-aim (nearest rival/zombie/robot in front of you). Pistol:
+  2 hits daze a rival; rocket: heavy vehicle damage. Witnessed
+  shots raise wanted (+1 / +2). Rivals still never shoot back.
+  Behind the shop: a **shooting range** with 5 target boards.
+- **🧟 জম্বি এরিনা (সদরঘাট):** ৳২০০ entry, wave survival against
+  shambling green zombies (wave N = 4+2N, max 10 at once). Wave
+  bonus ৳১০০×N + a health-pack drop. Knocked out? You're dragged
+  out (৳১০০ fee, no wasted screen). Best wave is saved and shown
+  on the arena sign.
+- **🤖 রোবট বস:** a 3.5 m robot (HP 500) stomps the parade ground —
+  shockwave rings (jump to dodge) and crushing contact. Only
+  rockets (25) and tank shells (50) hurt it; pistol/melee just
+  clang. Defeat: **+৳৫,০০০, +৩০ সম্মান**, a saved trophy, and it
+  respawns after 10 minutes.
+- **🎯 6 new missions (18 total):** ট্যাংক হাইজ্যাক ৳৩,০০০ ·
+  আকাশ পথে ডেলিভারি (rooftop landing) ৳৩,০০০ · এরিনায় টিকে থাকো
+  (arena wave 3) ৳২,৫০০ · রোবট ধ্বংস ৳৪,০০০ · লক্ষ্যভেদ (range,
+  5 boards/60 s) ৳১,৫০০ · শহর জুড়ে রেস (3 checkpoints) ৳২,০০০.
+  Respect gates 110–160. **👑 Coronation now needs all 18
+  missions** + all 4 turfs (existing kings keep their crown).
+- **🏙️ 3D detail pass:** balconies with railings, rooftop parapets,
+  water tanks and AC units on the painted buildings; striped shop
+  awnings, hanging signboards, tea stalls; zebra crossings, curbs,
+  manholes, dustbins, bus shelters, park benches; utility poles
+  with sagging overhead wires; traffic signals cycling at two
+  junctions; a construction site with a slowly rotating crane; a
+  park fountain; rippling ghat water with rocking boats; +44 trees.
+  Vehicles got mirrors, door handles, number plates, hubcaps, CNG
+  cage bars, rickshaw dome hoods, bus window pillars + roof rails.
+  Pedestrians carry bags/phones/umbrellas; police have caps and
+  batons; gang members wear chains/scarves. Everything is merged
+  or instanced — a day street scene stays ≈330 draw calls.
+
 ## Phase scope
 
 - Phase 1: city, on-foot + driving, traffic, police/wanted, money/save.
@@ -196,4 +252,7 @@ the rickshaw.
   bat shop item, 4 new missions, extended save.
 - Phase 4: day/night cycle, generative radio, rain weather,
   pause/settings, coronation ending, balance + juice.
+- Phase 5: military base + tank + helicopter, gun shop + stylised
+  shooting, zombie arena, robot boss, 6 new missions (18 total),
+  full 3D detail pass.
 - **The game is feature-complete.** Next step (separate): APK wrap.

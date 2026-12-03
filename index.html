@@ -133,6 +133,22 @@
   #capBtn { right:14px; bottom:368px; min-width:150px; height:56px; border-radius:26px; font-size:15.5px;
     background:#8e24aa; display:none; padding:0 16px; }
   #capBtn.show { display:block; }
+  /* ---------- Phase 5: fire / cannon / arena / weapon chips ---------- */
+  #fireBtn { right:96px; bottom:150px; width:70px; height:70px; font-size:14px; background:rgba(216,67,21,.9); display:none; }
+  #fireBtn.show { display:block; }
+  body.driving #fireBtn { display:none; }
+  #cannonBtn { right:110px; bottom:236px; width:70px; height:70px; font-size:13px; background:rgba(84,96,60,.92); display:none; }
+  #cannonBtn.show { display:block; }
+  #arenaBtn { right:14px; bottom:368px; min-width:150px; height:56px; border-radius:26px; font-size:15.5px;
+    background:#33691e; display:none; padding:0 16px; }
+  #arenaBtn.show { display:block; }
+  #weaponBar { position:fixed; left:50%; bottom:12px; transform:translateX(-50%); z-index:7; display:none; gap:8px; }
+  #weaponBar.show { display:flex; }
+  body:not(.playing) #weaponBar { display:none; }
+  .wchip { min-width:62px; height:46px; padding:0 10px; border-radius:14px; border:2px solid rgba(255,255,255,.35);
+    background:rgba(8,20,32,.62); color:#fff; font-family:inherit; font-size:14px; font-weight:800; cursor:pointer; touch-action:none; }
+  .wchip.on { background:#ffd54f; color:#402e00; border-color:#fff; }
+  .wchip:disabled { opacity:.38; }
   #capWrap { position:fixed; top:calc(148px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
     z-index:8; display:none; width:min(72vw,340px); background:rgba(20,10,30,.85); border:2px solid rgba(255,213,79,.6);
     border-radius:14px; padding:7px 12px 10px; box-shadow:0 3px 10px rgba(0,0,0,.35); }
@@ -172,6 +188,7 @@
     #stars { font-size:22px; }
     #runBtn { bottom:138px; } #jumpBtn { bottom:54px; } #enterBtn { bottom:222px; }
     #shopBtn { bottom:288px; } #punchBtn { bottom:138px; } #capBtn { bottom:352px; }
+    #fireBtn { bottom:138px; } #arenaBtn { bottom:352px; } #cannonBtn { bottom:222px; }
     #capWrap { top:calc(140px + env(safe-area-inset-top)); }
     #objective { top:calc(96px + env(safe-area-inset-top)); font-size:13px; }
     #pedals { bottom:44px; }
@@ -209,7 +226,15 @@
 <button id="enterBtn" class="actBtn">🚗 ওঠো</button>
 <button id="shopBtn" class="actBtn">🛒 দোকান</button>
 <button id="punchBtn" class="actBtn">👊<br>ঘুষি</button>
+<button id="fireBtn" class="actBtn">🔥<br>গুলি</button>
+<button id="cannonBtn" class="actBtn">💥<br>কামান</button>
 <button id="capBtn" class="actBtn">⚔️ এলাকা দখল শুরু</button>
+<button id="arenaBtn" class="actBtn">🧟 এরিনা</button>
+<div id="weaponBar">
+  <button class="wchip" data-w="fist">👊 হাত</button>
+  <button class="wchip" data-w="pistol">🔫 <span id="ammoP">০</span></button>
+  <button class="wchip" data-w="rocket">🚀 <span id="ammoR">০</span></button>
+</div>
 <div id="capWrap"><div id="capLabel">⚔️ এলাকা দখল</div><div id="capBarWrap"><div id="capBar"></div></div></div>
 <div id="dmgFlash"></div>
 <div id="pedals">
@@ -572,6 +597,8 @@ function adTexture(lines, bg, fg) {
 
 /* ---------------- GEOMETRY BATCHING (v4 pattern) ---------------- */
 const colliders = []; // {minX,maxX,minZ,maxZ,r?} building footprints
+const ROOFS = [];     // Phase 5: {minX,maxX,minZ,maxZ,h} landable roof tops (heli)
+const BUILDINGS = []; // Phase 5: {x,z,w,d,h,style} for the 3D detail pass
 const _m4Pos = new THREE.Vector3(), _m4Quat = new THREE.Quaternion(), _m4Scale = new THREE.Vector3(), _m4Euler = new THREE.Euler();
 function M4(x, y, z, sx = 1, sy = 1, sz = 1, ry = 0, rx = 0, rz = 0) {
   _m4Pos.set(x, y, z); _m4Euler.set(rx, ry, rz); _m4Quat.setFromEuler(_m4Euler); _m4Scale.set(sx, sy, sz);
@@ -768,12 +795,24 @@ const FOOD_POS = { x: -30, z: 62 };
 const FOOD_FRONT = { x: -30, z: 53.5 };
 const CLOTH_POS = { x: 70, z: 62 };
 const CLOTH_FRONT = { x: 70, z: 53.5 };
+/* Phase 5 places: সেনানিবাস (NE corner), অস্ত্রের দোকান + range at the বাজার, construction site */
+const BASE_POS = { x: 126, z: -126 };
+const GUN_POS = { x: 88, z: 62 };
+const GUN_FRONT = { x: 88, z: 53.5 };
+const RANGE_POS = { x: 88, z: 76 };
+const CONSTR_POS = { x: 70, z: -128 };
+const ARENA_C = { x: -62, z: 113 };
 function nearSpecial(x, z, pad) {
   return dist2d(x, z, THANA_POS.x, THANA_POS.z) < pad || dist2d(x, z, HOSPITAL_POS.x, HOSPITAL_POS.z) < pad + 4
     || dist2d(x, z, HIDEOUT_POS.x, HIDEOUT_POS.z) < 16
     || dist2d(x, z, GARAGE_POS.x, GARAGE_POS.z) < 14
     || dist2d(x, z, FOOD_POS.x, FOOD_POS.z) < 12
-    || dist2d(x, z, CLOTH_POS.x, CLOTH_POS.z) < 12;
+    || dist2d(x, z, CLOTH_POS.x, CLOTH_POS.z) < 12
+    || dist2d(x, z, BASE_POS.x, BASE_POS.z) < 38
+    || dist2d(x, z, GUN_POS.x, GUN_POS.z) < 12
+    || dist2d(x, z, RANGE_POS.x, RANGE_POS.z) < 12
+    || dist2d(x, z, CONSTR_POS.x, CONSTR_POS.z) < 17
+    || dist2d(x, z, ARENA_C.x, ARENA_C.z) < 24;
 }
 function addBuildingPlot(cx, cz) {
   const style = DISTRICT_STYLE[districtAt(cx, cz)] || 'res';
@@ -783,6 +822,8 @@ function addBuildingPlot(cx, cz) {
     tinTint.push(pick([0xb8bfc4, 0xa8b6ba, 0xc4b498, 0x9fb4a8, 0xbfae9d]));
     tinRoofMats4.push(M4(cx, h + 0.28, cz, w + 0.7, 0.14, d + 0.7, rand(-0.06, 0.06)));
     colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2 });
+    ROOFS.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, h: h + 0.35 });
+    BUILDINGS.push({ x: cx, z: cz, w, d, h, style });
     return;
   }
   let w, d, h;
@@ -800,6 +841,8 @@ function addBuildingPlot(cx, cz) {
       solidBox(0.14, h + 1.5, 0.14, cx + (Math.random() < 0.5 ? -1 : 1) * (w / 2 + 0.5), (h + 1.5) / 2, cz + rand(-d / 3, d / 3), 0xc9a86a);
   }
   colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2 });
+  ROOFS.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, h: h + 0.36 });
+  BUILDINGS.push({ x: cx, z: cz, w, d, h, style });
 }
 {
   // fill blocks between roads with plots
@@ -858,6 +901,8 @@ function specialBuilding(pos, w, d, h, wallColor, signText, signBg) {
   sign.position.set(pos.x, h - 1.4, pos.z + d / 2 + 0.06);
   scene.add(sign);
   colliders.push({ minX: pos.x - w / 2, maxX: pos.x + w / 2, minZ: pos.z - d / 2, maxZ: pos.z + d / 2 });
+  ROOFS.push({ minX: pos.x - w / 2, maxX: pos.x + w / 2, minZ: pos.z - d / 2, maxZ: pos.z + d / 2, h: h + 0.4 });
+  BUILDINGS.push({ x: pos.x, z: pos.z, w, d, h, style: 'special' });
   return sign;
 }
 specialBuilding(THANA_POS, 16, 12, 9, 0xdfe8f2, '🚔 থানা', '#20509e');
@@ -1153,8 +1198,8 @@ function showBubble(sp, text, durMs = 3000) {
   sp.visible = true;
   sp.userData.hideAt = performance.now() + durMs;
 }
-/* kind: 'player' | 'npcM' | 'npcF' | 'npcP' */
-function makeCharacter({ colorCss = '#888888', name = null, seed = '', kind = 'player' } = {}) {
+/* kind: 'player' | 'npcM' | 'npcF' | 'npcP' — Phase 5: prop/cap add tiny held-worn details */
+function makeCharacter({ colorCss = '#888888', name = null, seed = '', kind = 'player', prop = null, cap = false } = {}) {
   const h = hashStr(seed || ((name || 'x') + '|' + colorCss));
   const skinMatC = skinMats[h % 3];
   const female = kind === 'npcF';
@@ -1181,7 +1226,7 @@ function makeCharacter({ colorCss = '#888888', name = null, seed = '', kind = 'p
   if (female) hairStyle = 3;
   else if (kind === 'player') hairStyle = 1; // spiky gangster hair
   else hairStyle = (h >> 5) % 4;
-  if (hairStyle === 3 && !female) {
+  if ((hairStyle === 3 || cap) && !female) {
     const capM = new THREE.Mesh(capGeoFor(accentHexFor(colorCss)), vcMat);
     capM.position.y = 0.10; headG.add(capM);
   } else {
@@ -1199,6 +1244,42 @@ function makeCharacter({ colorCss = '#888888', name = null, seed = '', kind = 'p
     return sh;
   }
   const armL = makeArm(-1), armR = makeArm(1);
+
+  /* Phase 5 props — one small merged mesh each, riding the existing rig */
+  if (prop === 'bag' || prop === 'handbag') {
+    const bag = new THREE.Mesh(mergeVC([
+      { geo: BOX(0.24, 0.3, 0.11), color: prop === 'handbag' ? 0x8e2f4f : 0xd8a013, y: -0.08 },
+      { geo: BOX(0.2, 0.05, 0.03), color: 0x5d4037, y: 0.1 }
+    ]), vcMat);
+    bag.position.set(0, -0.52, 0.06);
+    armL.userData.fore.add(bag);
+  } else if (prop === 'phone') {
+    const ph = new THREE.Mesh(mergeVC([{ geo: BOX(0.09, 0.17, 0.03), color: 0x14181c, y: -0.05 }]), vcMat);
+    ph.position.set(0, -0.52, 0.07);
+    armR.userData.fore.add(ph);
+  } else if (prop === 'baton') {
+    const bt = new THREE.Mesh(mergeVC([
+      { geo: new THREE.CylinderGeometry(0.026, 0.026, 0.52, 6), color: 0x3a2c1c, y: -0.2 }
+    ]), vcMat);
+    bt.position.set(0, -0.5, 0.04);
+    armR.userData.fore.add(bt);
+  } else if (prop === 'umbrella') {
+    const um = new THREE.Mesh(mergeVC([
+      { geo: new THREE.CylinderGeometry(0.02, 0.02, 0.75, 6), color: 0x3a3f44, x: 0.3, y: 1.78 },
+      { geo: new THREE.ConeGeometry(0.66, 0.24, 10), color: pick([0xc0392b, 0x205a9e, 0xe67e22, 0x00897b]), x: 0.3, y: 2.2 }
+    ]), vcMat);
+    group.add(um);
+  } else if (prop === 'chain') {
+    const ch = new THREE.Mesh(mergeVC([
+      { geo: BOX(0.36, 0.05, 0.03), color: 0xf5c542, y: 0.4, z: 0.17, rz: 0.55 }
+    ]), vcMat);
+    upper.add(ch);
+  } else if (prop === 'scarf') {
+    const sc = new THREE.Mesh(mergeVC([
+      { geo: BOX(0.32, 0.13, 0.32), color: pick([0xf5f0e0, 0xd84315, 0xf5c542]), y: 0.56 }
+    ]), vcMat);
+    upper.add(sc);
+  }
 
   const accent = accentHexFor(colorCss);
   let packMesh = null;
@@ -1283,6 +1364,17 @@ const wheelGeoB = new THREE.CylinderGeometry(0.5, 0.5, 0.3, 14); wheelGeoB.rotat
 const wheelMat = new THREE.MeshLambertMaterial({ color: 0x1b1d1f });
 const glassCol = 0x22303c;
 function vcMesh(parts) { return new THREE.Mesh(mergeVC(parts), vcMat); }
+/* Phase 5 detail: hubcap wheels — tyre + silver hub discs merged into ONE mesh per wheel */
+const hubWheelGeo = mergeVC([
+  { geo: wheelGeo, color: 0x1b1d1f },
+  { geo: new THREE.CircleGeometry(0.17, 12).rotateY(Math.PI / 2), color: 0xb9c0c7, x: 0.135 },
+  { geo: new THREE.CircleGeometry(0.17, 12).rotateY(-Math.PI / 2), color: 0xb9c0c7, x: -0.135 }
+]);
+const hubWheelGeoB = mergeVC([
+  { geo: wheelGeoB, color: 0x1b1d1f },
+  { geo: new THREE.CircleGeometry(0.24, 12).rotateY(Math.PI / 2), color: 0xb9c0c7, x: 0.16 },
+  { geo: new THREE.CircleGeometry(0.24, 12).rotateY(-Math.PI / 2), color: 0xb9c0c7, x: -0.16 }
+]);
 function makeVehicleMesh(type, colorHex, police = false) {
   const g = new THREE.Group();
   const dark = new THREE.Color(colorHex); dark.offsetHSL(0, 0, -0.1);
@@ -1292,18 +1384,27 @@ function makeVehicleMesh(type, colorHex, police = false) {
     { geo: BOX(0.36, 0.13, 0.05), x: -0.56, y: 0.7, z: -2.21 },
     { geo: BOX(0.36, 0.13, 0.05), x: 0.56, y: 0.7, z: -2.21 }
   ]);
-  function addWheel(x, y, z, geo) {
-    const w = new THREE.Mesh(geo, wheelMat);
+  function addWheel(x, y, z, geo, mat) {
+    const w = new THREE.Mesh(geo, mat || wheelMat);
     w.position.set(x, y, z); g.add(w); wheels.push(w);
   }
   if (type === 'cng') {
+    const cageBar = new THREE.CylinderGeometry(0.028, 0.028, 0.78, 6);
     const body = vcMesh([
       { geo: BOX(1.45, 0.5, 2.7), color: colorHex, y: 0.52 },
       { geo: BOX(1.1, 0.62, 0.55), color: dark.getHex(), y: 0.78, z: 1.3 },
       { geo: BOX(1.42, 0.72, 1.75), color: colorHex, y: 1.12, z: -0.35 },
       { geo: BOX(1.46, 0.09, 2.3), color: 0x2e3438, y: 1.53, z: -0.1 },
       { geo: BOX(1.2, 0.5, 0.05), color: glassCol, y: 1.18, z: 0.55 },
-      { geo: BOX(0.5, 0.12, 0.05), color: 0xfff6c9, y: 0.72, z: 1.59 }
+      { geo: BOX(0.5, 0.12, 0.05), color: 0xfff6c9, y: 0.72, z: 1.59 },
+      /* Phase 5 detail: the passenger-cage bars */
+      { geo: cageBar, color: 0x3a3f44, x: -0.68, y: 1.12, z: 0.42 },
+      { geo: cageBar, color: 0x3a3f44, x: 0.68, y: 1.12, z: 0.42 },
+      { geo: cageBar, color: 0x3a3f44, x: -0.68, y: 1.12, z: -1.12 },
+      { geo: cageBar, color: 0x3a3f44, x: 0.68, y: 1.12, z: -1.12 },
+      { geo: BOX(1.42, 0.05, 0.05), color: 0x3a3f44, y: 1.5, z: 0.42 },
+      { geo: BOX(1.42, 0.05, 0.05), color: 0x3a3f44, y: 1.5, z: -1.12 },
+      { geo: BOX(0.52, 0.15, 0.03), color: 0xf5f5f0, y: 0.5, z: -1.37 }
     ]);
     g.add(body);
     addWheel(0, 0.3, 1.25, wheelGeoS);
@@ -1327,8 +1428,8 @@ function makeVehicleMesh(type, colorHex, police = false) {
       { geo: BOX(0.36, 0.14, 0.05), color: 0xfff6c9, x: 0.56, y: 0.68, z: 2.16 }
     ]);
     g.add(body);
-    addWheel(-0.85, 0.4, 1.45, wheelGeo); addWheel(0.85, 0.4, 1.45, wheelGeo);
-    addWheel(-0.85, 0.4, -1.45, wheelGeo); addWheel(0.85, 0.4, -1.45, wheelGeo);
+    addWheel(-0.85, 0.4, 1.45, hubWheelGeo, vcMat); addWheel(0.85, 0.4, 1.45, hubWheelGeo, vcMat);
+    addWheel(-0.85, 0.4, -1.45, hubWheelGeo, vcMat); addWheel(0.85, 0.4, -1.45, hubWheelGeo, vcMat);
     const brake = new THREE.Mesh(mergePlain([
       { geo: BOX(0.36, 0.13, 0.05), x: -0.56, y: 0.7, z: -2.16 },
       { geo: BOX(0.36, 0.13, 0.05), x: 0.56, y: 0.7, z: -2.16 }
@@ -1351,7 +1452,11 @@ function makeVehicleMesh(type, colorHex, police = false) {
       { geo: BOX(0.06, 0.72, 0.06), color: 0x555555, y: 0.78, z: 1.12, rx: 0.3 }, // front fork
       { geo: BOX(0.56, 0.05, 0.05), color: 0x222222, y: 1.14, z: 1.2 },          // handlebar
       { geo: BOX(0.3, 0.07, 0.95), color: colorHex, x: -0.62, y: 0.66, z: -0.55 },// mudguards
-      { geo: BOX(0.3, 0.07, 0.95), color: colorHex, x: 0.62, y: 0.66, z: -0.55 }
+      { geo: BOX(0.3, 0.07, 0.95), color: colorHex, x: 0.62, y: 0.66, z: -0.55 },
+      /* Phase 5 detail: curved hood (scaled dome) over the passenger bench + cushion */
+      { geo: new THREE.SphereGeometry(0.98, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.72, 0.66, 1.05), color: dark.getHex(), y: 1.28, z: -0.78 },
+      { geo: BOX(1.16, 0.09, 0.62), color: 0x8e2f4f, y: 1.06, z: -0.78 },          // bench cushion
+      { geo: BOX(0.5, 0.06, 0.5), color: 0xc9a86a, y: 0.62, z: 0.95 }              // foot board trim
     ]);
     g.add(body);
     addWheel(0, 0.3, 1.18, wheelGeoS);
@@ -1371,14 +1476,25 @@ function makeVehicleMesh(type, colorHex, police = false) {
       { geo: BOX(1.9, 0.3, 0.06), color: 0x22262a, y: 0.62, z: 5.0 },            // grille
       { geo: BOX(0.4, 0.16, 0.05), color: 0xfff6c9, x: -0.8, y: 0.88, z: 5.02 },
       { geo: BOX(0.4, 0.16, 0.05), color: 0xfff6c9, x: 0.8, y: 0.88, z: 5.02 },
-      { geo: BOX(2.54, 0.2, 10.02), color: 0xf5c542, y: 1.56 }                   // yellow stripe
+      { geo: BOX(2.54, 0.2, 10.02), color: 0xf5c542, y: 1.56 },                  // yellow stripe
+      /* Phase 5 detail: window-frame pillars + roof luggage rails */
+      { geo: BOX(2.56, 0.78, 0.09), color: dark.getHex(), y: 2.12, z: 3.4 },
+      { geo: BOX(2.56, 0.78, 0.09), color: dark.getHex(), y: 2.12, z: 1.7 },
+      { geo: BOX(2.56, 0.78, 0.09), color: dark.getHex(), y: 2.12, z: 0 },
+      { geo: BOX(2.56, 0.78, 0.09), color: dark.getHex(), y: 2.12, z: -1.7 },
+      { geo: BOX(2.56, 0.78, 0.09), color: dark.getHex(), y: 2.12, z: -3.4 },
+      { geo: BOX(0.07, 0.09, 8.6), color: 0x8a9298, x: -0.8, y: 2.74, z: 0 },
+      { geo: BOX(0.07, 0.09, 8.6), color: 0x8a9298, x: 0.8, y: 2.74, z: 0 },
+      { geo: BOX(1.7, 0.07, 0.09), color: 0x8a9298, y: 2.74, z: 2.8 },
+      { geo: BOX(1.7, 0.07, 0.09), color: 0x8a9298, y: 2.74, z: -2.8 },
+      { geo: BOX(0.52, 0.15, 0.03), color: 0xf5f5f0, y: 0.6, z: -5.03 }
     ]);
     g.add(body);
     const board = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.5),
       new THREE.MeshBasicMaterial({ map: signTexture('মিরপুর – গুলিস্তান', '#123a6e') }));
     board.position.set(0, 2.42, 5.04); g.add(board);
-    addWheel(-1.05, 0.5, 3.3, wheelGeoB); addWheel(1.05, 0.5, 3.3, wheelGeoB);
-    addWheel(-1.05, 0.5, -3.3, wheelGeoB); addWheel(1.05, 0.5, -3.3, wheelGeoB);
+    addWheel(-1.05, 0.5, 3.3, hubWheelGeoB, vcMat); addWheel(1.05, 0.5, 3.3, hubWheelGeoB, vcMat);
+    addWheel(-1.05, 0.5, -3.3, hubWheelGeoB, vcMat); addWheel(1.05, 0.5, -3.3, hubWheelGeoB, vcMat);
     const brake = new THREE.Mesh(mergePlain([
       { geo: BOX(0.4, 0.15, 0.05), x: -0.8, y: 0.9, z: -5.02 },
       { geo: BOX(0.4, 0.15, 0.05), x: 0.8, y: 0.9, z: -5.02 }
@@ -1401,6 +1517,96 @@ function makeVehicleMesh(type, colorHex, police = false) {
       { geo: BOX(0.2, 0.09, 0.05), x: 0, y: 0.66, z: -1.12 }
     ]), brakeMat);
     g.add(brake);
+  } else if (type === 'truck') {
+    /* Phase 5: army truck — cab + canvas cargo bed, olive drab */
+    const body = vcMesh([
+      { geo: BOX(2.3, 0.5, 6.4), color: dark.getHex(), y: 0.62 },
+      { geo: BOX(2.2, 1.05, 1.7), color: colorHex, y: 1.35, z: 2.25 },           // cab
+      { geo: BOX(1.9, 0.55, 0.06), color: glassCol, y: 1.55, z: 3.11 },          // windshield
+      { geo: BOX(2.25, 1.55, 4.2), color: 0x5a6248, y: 1.62, z: -0.95 },         // canvas cargo
+      { geo: BOX(2.3, 0.16, 4.3), color: 0x49523c, y: 2.44, z: -0.95 },          // canvas top
+      { geo: BOX(0.4, 0.16, 0.05), color: 0xfff6c9, x: -0.7, y: 0.95, z: 3.16 },
+      { geo: BOX(0.4, 0.16, 0.05), color: 0xfff6c9, x: 0.7, y: 0.95, z: 3.16 },
+      { geo: BOX(0.52, 0.15, 0.03), color: 0xf5f5f0, y: 0.6, z: 3.22 },
+      { geo: BOX(0.52, 0.15, 0.03), color: 0xf5f5f0, y: 0.6, z: -3.22 }
+    ]);
+    g.add(body);
+    addWheel(-1.0, 0.45, 2.1, hubWheelGeoB, vcMat); addWheel(1.0, 0.45, 2.1, hubWheelGeoB, vcMat);
+    addWheel(-1.0, 0.45, -1.9, hubWheelGeoB, vcMat); addWheel(1.0, 0.45, -1.9, hubWheelGeoB, vcMat);
+    const brake = new THREE.Mesh(mergePlain([
+      { geo: BOX(0.36, 0.13, 0.05), x: -0.7, y: 0.8, z: -3.22 },
+      { geo: BOX(0.36, 0.13, 0.05), x: 0.7, y: 0.8, z: -3.22 }
+    ]), brakeMat);
+    g.add(brake);
+  } else if (type === 'tank') {
+    /* Phase 5: the TANK — hull + tracks + rotating turret with cannon */
+    const body = vcMesh([
+      { geo: BOX(3.0, 0.85, 5.8), color: colorHex, y: 0.95 },                    // hull
+      { geo: BOX(2.7, 0.5, 1.6), color: dark.getHex(), y: 0.85, z: 3.2, rx: 0.5 },// sloped glacis
+      { geo: BOX(0.95, 1.05, 5.9), color: 0x2e3324, x: -1.28, y: 0.55 },         // tracks
+      { geo: BOX(0.95, 1.05, 5.9), color: 0x2e3324, x: 1.28, y: 0.55 },
+      { geo: BOX(0.2, 0.2, 0.2), color: 0x596147, x: -1.28, y: 0.55, z: 2.6 },
+      { geo: BOX(0.2, 0.2, 0.2), color: 0x596147, x: 1.28, y: 0.55, z: 2.6 },
+      { geo: BOX(0.2, 0.2, 0.2), color: 0x596147, x: -1.28, y: 0.55, z: -2.6 },
+      { geo: BOX(0.2, 0.2, 0.2), color: 0x596147, x: 1.28, y: 0.55, z: -2.6 },
+      { geo: BOX(1.1, 0.35, 1.4), color: dark.getHex(), y: 1.5, z: -2.2 },        // rear deck box
+      { geo: BOX(0.5, 0.14, 0.05), color: 0xfff6c9, x: -0.9, y: 1.05, z: 3.62 },
+      { geo: BOX(0.5, 0.14, 0.05), color: 0xfff6c9, x: 0.9, y: 1.05, z: 3.62 }
+    ]);
+    g.add(body);
+    const turret = new THREE.Group();
+    turret.position.set(0, 1.62, -0.2);
+    const tBody = vcMesh([
+      { geo: BOX(1.9, 0.62, 2.4), color: colorHex, y: 0.28 },
+      { geo: BOX(1.5, 0.3, 1.6), color: dark.getHex(), y: 0.68, z: -0.2 },
+      { geo: new THREE.CylinderGeometry(0.13, 0.16, 2.9, 10).rotateX(Math.PI / 2), color: 0x39402c, y: 0.32, z: 2.4 }, // cannon barrel
+      { geo: BOX(0.5, 0.5, 0.5), color: dark.getHex(), y: 0.3, z: 1.35 },        // mantlet
+      { geo: BOX(0.34, 0.1, 0.34), color: 0x596147, y: 0.98, z: -0.5 }           // hatch
+    ]);
+    turret.add(tBody);
+    g.add(turret);
+    g.userData.turret = turret;
+    const brake = new THREE.Mesh(mergePlain([
+      { geo: BOX(0.4, 0.14, 0.05), x: -0.9, y: 1.0, z: -2.92 },
+      { geo: BOX(0.4, 0.14, 0.05), x: 0.9, y: 1.0, z: -2.92 }
+    ]), brakeMat);
+    g.add(brake);
+  } else if (type === 'heli') {
+    /* Phase 5: helicopter — body, tail boom, skids, spinning rotor + blur disc */
+    const body = vcMesh([
+      { geo: BOX(1.9, 1.5, 3.1), color: colorHex, y: 1.55, z: 0.3 },             // cabin
+      { geo: BOX(1.7, 0.8, 0.9), color: dark.getHex(), y: 1.25, z: 2.05 },       // nose
+      { geo: BOX(1.6, 0.65, 0.06), color: glassCol, y: 1.72, z: 2.42 },          // windshield
+      { geo: BOX(0.5, 0.5, 3.6), color: colorHex, y: 1.8, z: -2.9 },              // tail boom
+      { geo: BOX(0.12, 1.1, 0.7), color: dark.getHex(), y: 2.25, z: -4.6 },      // tail fin
+      { geo: BOX(1.7, 0.12, 0.5), color: dark.getHex(), y: 1.62, z: -4.55 },     // tail plane
+      { geo: BOX(0.09, 0.5, 0.09), color: 0x3a3f44, x: -0.75, y: 0.55, z: 1.2 }, // skid legs
+      { geo: BOX(0.09, 0.5, 0.09), color: 0x3a3f44, x: 0.75, y: 0.55, z: 1.2 },
+      { geo: BOX(0.09, 0.5, 0.09), color: 0x3a3f44, x: -0.75, y: 0.55, z: -0.7 },
+      { geo: BOX(0.09, 0.5, 0.09), color: 0x3a3f44, x: 0.75, y: 0.55, z: -0.7 },
+      { geo: BOX(0.11, 0.09, 2.9), color: 0x3a3f44, x: -0.78, y: 0.28, z: 0.25 },// skids
+      { geo: BOX(0.11, 0.09, 2.9), color: 0x3a3f44, x: 0.78, y: 0.28, z: 0.25 },
+      { geo: BOX(0.5, 0.35, 0.8), color: dark.getHex(), y: 2.45, z: 0.3 }         // rotor mast base
+    ]);
+    g.add(body);
+    const rotor = new THREE.Group();
+    rotor.position.set(0, 2.68, 0.3);
+    const blades = vcMesh([
+      { geo: BOX(0.28, 0.05, 9.6), color: 0x22262a },
+      { geo: BOX(9.6, 0.05, 0.28), color: 0x22262a }
+    ]);
+    rotor.add(blades);
+    const blurDisc = new THREE.Mesh(new THREE.CircleGeometry(4.8, 24).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xdfe8ee, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+    blurDisc.position.y = 0.03;
+    rotor.add(blurDisc);
+    g.add(rotor);
+    g.userData.rotor = rotor;
+    g.userData.blur = blurDisc;
+    const brake = new THREE.Mesh(mergePlain([
+      { geo: BOX(0.3, 0.12, 0.05), x: 0, y: 1.1, z: -1.28 }
+    ]), brakeMat);
+    g.add(brake);
   } else { // sedan (also police base)
     const parts = [
       { geo: BOX(1.8, 0.55, 4.4), color: colorHex, y: 0.55 },
@@ -1413,10 +1619,21 @@ function makeVehicleMesh(type, colorHex, police = false) {
       { geo: BOX(0.36, 0.14, 0.05), color: 0xfff6c9, x: 0.56, y: 0.68, z: 2.21 },
       { geo: BOX(0.8, 0.16, 0.05), color: 0x22262a, y: 0.52, z: 2.21 }
     ];
+    /* Phase 5 detail: side mirrors, door handles, number plates */
+    parts.push(
+      { geo: BOX(0.1, 0.09, 0.22), color: dark.getHex(), x: -0.96, y: 1.04, z: 0.6 },
+      { geo: BOX(0.1, 0.09, 0.22), color: dark.getHex(), x: 0.96, y: 1.04, z: 0.6 },
+      { geo: BOX(0.03, 0.05, 0.3), color: 0x2b2f33, x: -0.92, y: 0.84, z: 0.5 },
+      { geo: BOX(0.03, 0.05, 0.3), color: 0x2b2f33, x: 0.92, y: 0.84, z: 0.5 },
+      { geo: BOX(0.03, 0.05, 0.3), color: 0x2b2f33, x: -0.92, y: 0.84, z: -0.9 },
+      { geo: BOX(0.03, 0.05, 0.3), color: 0x2b2f33, x: 0.92, y: 0.84, z: -0.9 },
+      { geo: BOX(0.52, 0.15, 0.03), color: 0xf5f5f0, y: 0.44, z: 2.34 },
+      { geo: BOX(0.52, 0.15, 0.03), color: 0xf5f5f0, y: 0.44, z: -2.34 }
+    );
     if (police) parts.push({ geo: BOX(1.84, 0.22, 4.0), color: 0x20509e, y: 0.6 });
     g.add(vcMesh(parts));
-    addWheel(-0.82, 0.36, 1.45, wheelGeo); addWheel(0.82, 0.36, 1.45, wheelGeo);
-    addWheel(-0.82, 0.36, -1.45, wheelGeo); addWheel(0.82, 0.36, -1.45, wheelGeo);
+    addWheel(-0.82, 0.36, 1.45, hubWheelGeo, vcMat); addWheel(0.82, 0.36, 1.45, hubWheelGeo, vcMat);
+    addWheel(-0.82, 0.36, -1.45, hubWheelGeo, vcMat); addWheel(0.82, 0.36, -1.45, hubWheelGeo, vcMat);
     const brake = new THREE.Mesh(brakeGeo, brakeMat);
     g.add(brake);
     if (police) {
@@ -1438,13 +1655,17 @@ function makeVehicleMesh(type, colorHex, police = false) {
       }
     }
   }
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 4.9), chShadowMat);
-  blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03;
-  if (type === 'bus') blob.scale.set(1.15, 2.1, 1);
-  else if (type === 'bike') blob.scale.set(0.42, 0.55, 1);
-  else if (type === 'rickshaw') blob.scale.set(0.62, 0.62, 1);
-  else if (type === 'cng') blob.scale.set(0.75, 0.65, 1);
-  g.add(blob);
+  if (type !== 'heli') {   // the heli gets a separate ground shadow that stays on the ground
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 4.9), chShadowMat);
+    blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03;
+    if (type === 'bus') blob.scale.set(1.15, 2.1, 1);
+    else if (type === 'bike') blob.scale.set(0.42, 0.55, 1);
+    else if (type === 'rickshaw') blob.scale.set(0.62, 0.62, 1);
+    else if (type === 'cng') blob.scale.set(0.75, 0.65, 1);
+    else if (type === 'tank') blob.scale.set(1.35, 1.3, 1);
+    else if (type === 'truck') blob.scale.set(1.05, 1.4, 1);
+    g.add(blob);
+  }
   g.userData.wheels = wheels;
   g.userData.brakeMat = brakeMat;
   return g;
@@ -1457,9 +1678,11 @@ function spawnVehicle(type, colorHex, x, z, heading, mode, opts = {}) {
   scene.add(mesh);
   const v = {
     mesh, type, mode, x, z, heading, speed: 0, color: colorHex,
-    owner: opts.owner || 'npc', stolen: false, police: !!opts.police,
+    owner: opts.owner || 'npc', stolen: false, police: !!opts.police, military: !!opts.military,
     active: mode !== 'police',
-    radius: type === 'cng' ? 1.6 : type === 'bus' ? 3.2 : type === 'bike' ? 1.4 : type === 'rickshaw' ? 1.7 : 2.2,
+    alt: 0, vy: 0, groundH: 0, landed: true, wreckT: 0, spin: 0,
+    turret: mesh.userData.turret || null, rotor: mesh.userData.rotor || null, blur: mesh.userData.blur || null,
+    radius: type === 'cng' ? 1.6 : type === 'bus' ? 3.2 : type === 'bike' ? 1.4 : type === 'rickshaw' ? 1.7 : type === 'tank' ? 3.0 : type === 'truck' ? 2.6 : type === 'heli' ? 2.6 : 2.2,
     hp: 100, lowHpT: 0, hpBar: null,
     loop: null, s: 0, baseSpeed: 0, crashCd: 0, hitCount: 0, hitWindow: 0, stunT: 0, ramCd: 0,
     wheels: mesh.userData.wheels, brakeMat: mesh.userData.brakeMat,
@@ -1468,7 +1691,7 @@ function spawnVehicle(type, colorHex, x, z, heading, mode, opts = {}) {
   if (mode === 'police') { mesh.visible = false; v.active = false; }
   // Phase 4: headlights — beam cone + glow discs, lit at night only
   {
-    const FRONT = { sedan: 2.24, cng: 1.62, pickup: 2.19, bus: 5.05, bike: 1.05, rickshaw: 1.3 };
+    const FRONT = { sedan: 2.24, cng: 1.62, pickup: 2.19, bus: 5.05, bike: 1.05, rickshaw: 1.3, tank: 2.95, truck: 2.75, heli: 2.6 };
     const beam = new THREE.Group();
     const fz = FRONT[type] || 2.2;
     const coneLen = type === 'bus' ? 8.5 : 6;
@@ -1642,7 +1865,7 @@ const PED_PATHS = [
   { pts: [[-104.6, -100], [-104.6, 60]], loop: false },
   { pts: [[-100, -8.6], [100, -8.6]], loop: false },
   { pts: [[-26, 25], [26, 25], [26, 45], [-26, 45]], loop: true },
-  { pts: [[-60, 118], [60, 118]], loop: false },
+  { pts: [[-30, 118], [60, 118]], loop: false },
   { pts: [[56.6, -60], [56.6, 60]], loop: false },
   { pts: [[-60, 56.6], [60, 56.6]], loop: false },
   { pts: [[-56.6, -80], [-56.6, 40]], loop: false }
@@ -1654,7 +1877,10 @@ const peds = [];
   const kinds = ['npcM', 'npcF', 'npcP'];
   for (let i = 0; i < 10; i++) {
     const kind = kinds[i % 3];
-    const grp = makeCharacter({ colorCss: PED_COLORS[i % PED_COLORS.length], seed: 'ped' + i, kind });
+    // Phase 5 detail: some pedestrians carry a bag / phone / umbrella, women a handbag
+    const prop = kind === 'npcF' ? (i % 2 ? 'handbag' : null)
+      : kind === 'npcM' ? ['bag', 'phone', 'umbrella', null][i % 4] : null;
+    const grp = makeCharacter({ colorCss: PED_COLORS[i % PED_COLORS.length], seed: 'ped' + i, kind, prop });
     scene.add(grp);
     const path = PED_PATHS[i % PED_PATHS.length];
     const startPt = path.pts[i % path.pts.length];
@@ -1744,7 +1970,9 @@ const G = {
   started: false, over: false, money: 5000, health: 100, wanted: 0,
   escapeT: 6, bustT: 0, lastDamageAt: -99, policeHitCd: 0, district: '',
   respect: 0, shirtCss: '#23272c', missionsDone: [], outfitsOwned: ['#23272c'],
-  turfsOwned: ['bosti'], batOwned: false
+  turfsOwned: ['bosti'], batOwned: false,
+  pistolOwned: false, rocketOwned: false, ammoPistol: 0, ammoRocket: 0,
+  weapon: 'fist', bestWave: 0, robotTrophy: false
 };
 const player = {
   x: 10, z: 30, y: 0, vy: 0, heading: Math.PI, grounded: true,
@@ -1766,7 +1994,7 @@ if (save) {
   const sr = savedNum(save.respect);
   if (Number.isFinite(sr) && sr >= 0) G.respect = Math.floor(sr);
   if (Array.isArray(save.missionsDone)) {
-    const MISSION_IDS = ['del1', 'pick1', 'col1', 'ram1', 'del2', 'pick2', 'esc1', 'del3', 'turf0', 'boss1', 'chain1', 'rescue1'];
+    const MISSION_IDS = ['del1', 'pick1', 'col1', 'ram1', 'del2', 'pick2', 'esc1', 'del3', 'turf0', 'boss1', 'chain1', 'rescue1', 'tank1', 'heli1', 'zom1', 'robot1', 'gun1', 'race1'];
     G.missionsDone = save.missionsDone.filter(id => MISSION_IDS.includes(id));
   }
   const cssOk = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
@@ -1786,6 +2014,18 @@ if (save) {
     if (!G.turfsOwned.includes('bosti')) G.turfsOwned.push('bosti');
   }
   G.batOwned = save.batOwned === true;
+  // Phase 5 state — same sanitising rule: strict booleans, finite ammo, known weapon ids only.
+  G.pistolOwned = save.pistolOwned === true;
+  G.rocketOwned = save.rocketOwned === true;
+  const ap = savedNum(save.ammoPistol), ar = savedNum(save.ammoRocket);
+  if (Number.isFinite(ap) && ap >= 0) G.ammoPistol = Math.floor(ap);
+  if (Number.isFinite(ar) && ar >= 0) G.ammoRocket = Math.floor(ar);
+  if (['fist', 'pistol', 'rocket'].includes(save.weapon)) G.weapon = save.weapon;
+  if (G.weapon === 'pistol' && !G.pistolOwned) G.weapon = 'fist';
+  if (G.weapon === 'rocket' && !G.rocketOwned) G.weapon = 'fist';
+  const bw = savedNum(save.bestWave);
+  if (Number.isFinite(bw) && bw >= 0) G.bestWave = Math.floor(bw);
+  G.robotTrophy = save.robotTrophy === true;
   if (save.name) player.name = save.name;
   if (Array.isArray(save.cashTaken)) {
     for (const id of save.cashTaken) {
@@ -1815,6 +2055,12 @@ function saveGame() {
       shirt: typeof G.shirtCss === 'string' ? G.shirtCss : '#23272c',
       turfsOwned: Array.isArray(G.turfsOwned) && G.turfsOwned.length ? G.turfsOwned.slice() : ['bosti'],
       batOwned: G.batOwned === true,
+      pistolOwned: G.pistolOwned === true, rocketOwned: G.rocketOwned === true,
+      ammoPistol: Number.isFinite(G.ammoPistol) && G.ammoPistol >= 0 ? Math.floor(G.ammoPistol) : 0,
+      ammoRocket: Number.isFinite(G.ammoRocket) && G.ammoRocket >= 0 ? Math.floor(G.ammoRocket) : 0,
+      weapon: ['fist', 'pistol', 'rocket'].includes(G.weapon) ? G.weapon : 'fist',
+      bestWave: Number.isFinite(G.bestWave) && G.bestWave >= 0 ? Math.floor(G.bestWave) : 0,
+      robotTrophy: G.robotTrophy === true,
       p4: P4.saveBlob()
     }));
   } catch (e) { /* storage unavailable */ }
@@ -1971,6 +2217,16 @@ function witnessedBy(x, z, range = 25) {
   return false;
 }
 function onTheft(v) {
+  if (v.military) {
+    // Phase 5: taking ANY vehicle from the সেনানিবাস is instant 3-star heat, seen or not
+    if (G.wanted < 3) {
+      G.wanted = 3; G.escapeT = 6; G.bustT = 0;
+      updateStars(); syncPolice();
+      bigMsg('⭐⭐⭐');
+    }
+    toast('🪖 সেনানিবাসের যান নিলে! পুলিশ তেড়ে আসছে!');
+    return;
+  }
   if (v.type === 'rickshaw') {
     // a rickshaw is no big deal — only a policeman actually watching counts
     let seenByPolice = false;
@@ -1998,7 +2254,7 @@ function onVehicleCrash(v, otherSpeed) {
   AudioSys.crash(clamp(impact / 16, 0.2, 1));
   if (v.mode === 'player') {
     P4.shake = Math.max(P4.shake, clamp(impact / 26, 0.08, 0.5));   // Phase 4: crash screen-shake
-    const dmgMul = v.type === 'bus' ? 0.4 : v.type === 'bike' ? 1.6 : 1; // bus shrugs it off, bike is fragile
+    const dmgMul = v.type === 'bus' ? 0.4 : v.type === 'bike' ? 1.6 : v.type === 'tank' ? 0.05 : v.type === 'truck' ? 0.5 : 1; // bus shrugs it off, bike is fragile, a tank barely notices
     if (impact > 7) damage((impact - 6) * 1.4 * dmgMul);
     v.hp = Math.max(3, v.hp - (impact - 3) * 2.2 * dmgMul);
     if (v.hp < 30 && !v.lowHpT) { v.lowHpT = 1; toast('🔧 গাড়ির অবস্থা খারাপ! গ্যারেজে নিয়ে যাও'); }
@@ -2201,7 +2457,9 @@ function nearestEnterable() {
   for (const v of vehicles) {
     if (v.mode !== 'parked') continue;
     const d = dist2d(player.x, player.z, v.x, v.z);
-    if (d < v.radius + 1.5 && d < bd) { bd = d; best = v; }
+    /* a heli parked on a rooftop is reached by the stairs — wider radius */
+    const rr = v.radius + (v.type === 'heli' && v.alt > 1 ? 9 : 1.5);
+    if (d < rr && d < bd) { bd = d; best = v; }
   }
   return best;
 }
@@ -2211,6 +2469,9 @@ function enterVehicle(v) {
   player.avatar.visible = false;
   document.body.classList.add('driving');
   $('enterBtn').textContent = '🚪 নামো';
+  // Phase 5: in the helicopter the pedals become rise / descend
+  if (v.type === 'heli') { $('gasBtn').innerHTML = '⬆ ওঠো'; $('brakeBtn').innerHTML = '⬇ নামো'; }
+  else { $('gasBtn').innerHTML = 'গ্যাস ⛽'; $('brakeBtn').innerHTML = 'ব্রেক<br>⬇ রিভার্স'; }
   if (v.owner !== 'player' && !v.stolen) { v.stolen = true; onTheft(v); }
   else toast(v.owner === 'player' ? 'নিজের গাড়িতে উঠলে' : 'গাড়িতে উঠলে');
   if (v.type === 'rickshaw') AudioSys.bell(); // no engine on a pedal rickshaw — just the bell
@@ -2221,18 +2482,34 @@ function enterVehicle(v) {
 function exitVehicle() {
   const v = player.vehicle;
   if (!v) return;
+  if (v.type === 'heli' && !v.landed) { toast('🚁 আগে হেলিকপ্টারটা নামাও!'); return; }
   v.mode = 'parked'; v.speed = 0;
   v.mesh.rotation.z = 0; // straighten a leaning bike
   const sx = Math.cos(v.heading), sz = -Math.sin(v.heading); // left side
   const off = v.radius + 0.9;
   player.x = v.x + sx * off; player.z = v.z + sz * off;
   player.y = 0; player.vy = 0; player.heading = v.heading;
+  if (v.type === 'heli' && v.alt > 0.5) {
+    /* landed on a rooftop: the player climbs down at the nearest edge of
+       the roof instead of materialising inside the building */
+    const r = (typeof ROOFS !== 'undefined') && ROOFS.find(r2 => v.x >= r2.minX && v.x <= r2.maxX && v.z >= r2.minZ && v.z <= r2.maxZ);
+    if (r) {
+      const dxl = v.x - r.minX, dxr = r.maxX - v.x, dzl = v.z - r.minZ, dzr = r.maxZ - v.z;
+      const m = Math.min(dxl, dxr, dzl, dzr);
+      if (m === dxl) { player.x = r.minX - 1.0; player.z = v.z; }
+      else if (m === dxr) { player.x = r.maxX + 1.0; player.z = v.z; }
+      else if (m === dzl) { player.z = r.minZ - 1.0; player.x = v.x; }
+      else { player.z = r.maxZ + 1.0; player.x = v.x; }
+      toast('🪜 সিঁড়ি দিয়ে নেমে এলে!');
+    }
+  }
   collideCircle(player, 0.55);
   player.mode = 'foot'; player.vehicle = null;
   player.avatar.visible = true;
   player.avatar.position.set(player.x, 0, player.z);
   document.body.classList.remove('driving');
   $('enterBtn').textContent = '🚗 ওঠো';
+  $('gasBtn').innerHTML = 'গ্যাস ⛽'; $('brakeBtn').innerHTML = 'ব্রেক<br>⬇ রিভার্স';
   AudioSys.engineStop();
   saveGame();
 }
@@ -2306,7 +2583,9 @@ const VEH_STATS = {
   pickup:   { maxF: 19, maxR: 7, steer: 1.55, sfDiv: 7,   accel: 0.9 },
   rickshaw: { maxF: 7.5, maxR: 3, steer: 2.9, sfDiv: 3.5, accel: 1.1 },
   bus:      { maxF: 17, maxR: 5, steer: 1.0,  sfDiv: 9,   accel: 0.45 },
-  bike:     { maxF: 26, maxR: 6, steer: 2.3,  sfDiv: 6,   accel: 1.6 }
+  bike:     { maxF: 26, maxR: 6, steer: 2.3,  sfDiv: 6,   accel: 1.6 },
+  truck:    { maxF: 16, maxR: 6, steer: 1.15, sfDiv: 8,   accel: 0.55 },
+  tank:     { maxF: 11, maxR: 4, steer: 1.05, sfDiv: 8,   accel: 0.5 }
 };
 function spinWheels(v, dt) {
   const w = v.speed * dt / 0.36;
@@ -2315,6 +2594,7 @@ function spinWheels(v, dt) {
 function updateDriving(dt, now) {
   const v = player.vehicle;
   if (!v) return;
+  if (v.type === 'heli') { updateHeli(dt, now); return; }   // Phase 5: arcade flight model
   const ST = VEH_STATS[v.type] || VEH_STATS.sedan;
   const maxF = ST.maxF;
   const maxR = ST.maxR;
@@ -2343,7 +2623,7 @@ function updateDriving(dt, now) {
   v.z = Math.min(v.z, WATER_Z - 1);
   // building collision
   const speedBefore = v.speed;
-  if (collideCircle(v, v.type === 'bus' ? 2.4 : 1.7)) {
+  if (collideCircle(v, v.type === 'bus' ? 2.4 : v.type === 'tank' ? 2.9 : v.type === 'truck' ? 2.2 : 1.7)) {
     if (Math.abs(speedBefore) > 4) onVehicleCrash(v);
     v.speed = Math.abs(speedBefore) > 4 ? -speedBefore * 0.22 : 0;
   }
@@ -2361,6 +2641,12 @@ function updateDriving(dt, now) {
         v.x += ux * push * 0.6; v.z += uz * push * 0.6;
         o.x -= ux * push * 0.25; o.z -= uz * push * 0.25;
         if (Math.abs(v.speed) > 3) { damageRival(o, Math.abs(v.speed) * 1.7); v.speed *= 0.55; }
+        continue;
+      }
+      if (v.type === 'tank' && o.mode === 'traffic') {
+        // Phase 5: the tank simply flattens traffic out of its way
+        p5CrushTraffic(o, ux, uz);
+        v.speed *= 0.94;
         continue;
       }
       v.x += ux * push * 0.7; v.z += uz * push * 0.7;
@@ -2485,13 +2771,18 @@ function updateWanted(dt) {
   if (G.policeHitCd > 0) G.policeHitCd -= dt;
   if (G.wanted <= 0) { starsEl.classList.remove('blink'); return; }
   const fp = focusPos();
+  // Phase 5: airborne in the helicopter — police follow below and can see you
+  // in the sky, so the escape clock only runs once you land out of sight,
+  // and nobody can bust you mid-air.
+  const airborne = player.mode === 'drive' && player.vehicle && player.vehicle.type === 'heli' && player.vehicle.alt > 4;
   let seen = false, nearest = 1e9;
   for (const p of policeCars) {
     if (!p.active) continue;
     const d = dist2d(p.x, p.z, fp.x, fp.z);
     if (d < nearest) nearest = d;
-    if (d < 40) seen = true;
+    if (d < (airborne ? 55 : 40)) seen = true;
   }
+  if (airborne) { G.escapeT = 6; G.bustT = 0; starsEl.classList.remove('blink'); AudioSys.sirenSet(true, perfNow / 1000); return; }
   if (seen) { G.escapeT = 6; starsEl.classList.remove('blink'); }
   else {
     starsEl.classList.add('blink');
@@ -2523,13 +2814,14 @@ function updateCamera(dt) {
   const cx = fp.x + Math.sin(camYaw) * cp * dist;
   const cz = fp.z + Math.cos(camYaw) * cp * dist;
   const cy = (driving ? 1.0 : 1.3) + sp * dist + 0.7;
-  camera.position.set(cx, Math.max(1.2, cy), cz);
+  const vAlt = (driving && player.vehicle && player.vehicle.type === 'heli') ? player.vehicle.alt : 0;  // Phase 5
+  camera.position.set(cx, Math.max(1.2, cy + vAlt), cz);
   if (P4.shake > 0.005) {   // Phase 4: impact shake, decays fast
     camera.position.x += (Math.random() * 2 - 1) * P4.shake;
     camera.position.y += (Math.random() * 2 - 1) * P4.shake * 0.55;
     P4.shake = Math.max(0, P4.shake - dt * 1.7);
   }
-  camera.lookAt(fp.x, (driving ? 1.1 : 1.35), fp.z);
+  camera.lookAt(fp.x, (driving ? 1.1 : 1.35) + vAlt, fp.z);
 }
 
 /* ---------------- MINIMAP ---------------- */
@@ -2577,6 +2869,11 @@ function drawMinimap(now) {
   g.fillStyle = '#fb8c00'; g.fillRect(W2(GARAGE_POS.x) - 3, W2(GARAGE_POS.z) - 3, 6, 6);
   g.fillStyle = '#66bb6a'; g.fillRect(W2(FOOD_POS.x) - 3, W2(FOOD_POS.z) - 3, 6, 6);
   g.fillStyle = '#ab47bc'; g.fillRect(W2(CLOTH_POS.x) - 3, W2(CLOTH_POS.z) - 3, 6, 6);
+  // Phase 5 markers: gun shop, military base, zombie arena
+  g.fillStyle = '#e53935'; g.fillRect(W2(GUN_POS.x) - 3, W2(GUN_POS.z) - 3, 6, 6);
+  g.fillStyle = '#6d7c46'; g.fillRect(W2(BASE_POS.x) - 5, W2(BASE_POS.z) - 5, 10, 10);
+  g.strokeStyle = '#d7e0b8'; g.lineWidth = 1.2; g.strokeRect(W2(BASE_POS.x) - 5, W2(BASE_POS.z) - 5, 10, 10);
+  g.fillStyle = '#69a84f'; g.fillRect(W2(ARENA_C.x) - 4, W2(ARENA_C.z) - 4, 8, 8);
   // mission target — pulsing gold blip
   const mt = missionTargetPos();
   if (mt) {
@@ -2612,7 +2909,13 @@ const MISSIONS = [
   { id: 'turf0', type: 'turf', title: '⚔️ প্রথম এলাকা দখল', desc: 'কাছের শত্রু এলাকার মার্কারে গিয়ে এলাকা দখলের লড়াই শুরু করো — জোনের ভেতরে থেকে শত্রুদের ঠেকিয়ে জিতো!', pay: 1500, respect: 15, need: 50, time: 0 },
   { id: 'boss1', type: 'boss', title: '👑 নেতার গাড়ি থামাও', desc: 'প্রতিদ্বন্দ্বী নেতার কালো গাড়িটাকে ধাক্কা দিয়ে থামাও! সাথে একটা পাহারাদার গাড়ি তোমাকে ধাক্কা দেবে — সাবধান!', pay: 2000, respect: 18, need: 65, time: 240 },
   { id: 'chain1', type: 'chain', title: '📦 তিন ঠিকানায় মাল', desc: 'একটানা তিন জায়গায় মাল পৌঁছে দাও — সবগুলো একটাই সময়ের মধ্যে!', pay: 1800, respect: 16, need: 80, time: 264, points: [[96, -60], [0, 104], [-96, 60]] },
-  { id: 'rescue1', type: 'pickup', title: '🆘 সঙ্গীকে ছাড়াও', desc: 'আটকে পড়া সঙ্গীকে তুলে আস্তানায় পৌঁছে দাও। তুললেই ৪ স্টার ওয়ান্টেড — পুলিশকে হারিয়ে ফিরতে হবে!', pay: 2200, respect: 20, need: 100, time: 150, px: -48, pz: -70, dx: HIDEOUT_FRONT.x, dz: HIDEOUT_FRONT.z, forceWanted: 4 }
+  { id: 'rescue1', type: 'pickup', title: '🆘 সঙ্গীকে ছাড়াও', desc: 'আটকে পড়া সঙ্গীকে তুলে আস্তানায় পৌঁছে দাও। তুললেই ৪ স্টার ওয়ান্টেড — পুলিশকে হারিয়ে ফিরতে হবে!', pay: 2200, respect: 20, need: 100, time: 150, px: -48, pz: -70, dx: HIDEOUT_FRONT.x, dz: HIDEOUT_FRONT.z, forceWanted: 4 },
+  { id: 'tank1', type: 'tank', title: '🪖 ট্যাংক হাইজ্যাক', desc: 'সেনানিবাস থেকে ট্যাংক চুরি করে ডিপোতে পৌঁছে দাও! নিলেই ৩ স্টার — পুলিশকে সামলে ডিপোয় যাও।', pay: 3000, respect: 22, need: 110, time: 300, dx: 48, dz: -104 },
+  { id: 'heli1', type: 'heli', title: '🚁 আকাশ পথে ডেলিভারি', desc: 'সেনানিবাসের হেলিকপ্টারে প্যাকেজ নিয়ে চিহ্নিত বিল্ডিংয়ের ছাদে নেমে পৌঁছে দাও!', pay: 3000, respect: 22, need: 120, time: 300 },
+  { id: 'zom1', type: 'zombie', title: '🧟 এরিনায় টিকে থাকো', desc: 'সদরঘাটের জম্বি এরিনায় ঢুকে ওয়েভ ৩ পর্যন্ত টিকে থাকো!', pay: 2500, respect: 20, need: 130, time: 0 },
+  { id: 'robot1', type: 'robot', title: '🤖 রোবট ধ্বংস', desc: 'সেনানিবাসের প্যারেড মাঠের দৈত্য রোবটটাকে ধ্বংস করো! শুধু রকেট আর ট্যাংকের কামানেই ক্ষতি হয়।', pay: 4000, respect: 25, need: 140, time: 0 },
+  { id: 'gun1', type: 'range', title: '🎯 লক্ষ্যভেদ', desc: 'অস্ত্রের দোকানের পেছনের রেঞ্জে ৬০ সেকেন্ডে ৫টা টার্গেট বোর্ডে গুলি করো! (আগে দোকান থেকে বন্দুক কিনতে হবে)', pay: 1500, respect: 12, need: 150, time: 60 },
+  { id: 'race1', type: 'chain', title: '🏁 শহর জুড়ে রেস', desc: 'যেকোনো গাড়িতে একটানা ৩টা চেকপয়েন্ট ছুঁয়ে যাও — সময় শেষ হওয়ার আগেই!', pay: 2000, respect: 18, need: 160, time: 150, points: [[96, -92], [-96, 48], [0, 104]] }
 ];
 const OUTFITS = [
   { css: '#23272c', name: 'কালো বেসিক', price: 0 },
@@ -2621,7 +2924,7 @@ const OUTFITS = [
   { css: '#205a9e', name: 'নীল ডেনিম লুক', price: 300 },
   { css: '#b8860b', name: 'সোনালি বস', price: 500 }
 ];
-const VEH_TYPE_NAMES = { sedan: 'প্রাইভেট কার', cng: 'সিএনজি', pickup: 'পিকআপ', bus: 'বাস', bike: 'মোটরসাইকেল', rickshaw: 'রিকশা' };
+const VEH_TYPE_NAMES = { sedan: 'প্রাইভেট কার', cng: 'সিএনজি', pickup: 'পিকআপ', bus: 'বাস', bike: 'মোটরসাইকেল', rickshaw: 'রিকশা', truck: 'সেনা ট্রাক', tank: 'ট্যাংক', heli: 'হেলিকপ্টার' };
 const M = { active: null, dropMeshes: [], passengerGrp: null, rival: null, runner: null, objT: 0, escort: null };
 
 /* hideout trigger ring + floating label */
@@ -2726,6 +3029,8 @@ function startMission(id) {
   if (G.respect < def.need) { toast(`🔒 এই মিশনে সম্মান ${toBn(def.need)} লাগবে`); return false; }
   if (CAP.active || RT.active) { toast('⚔️ এলাকার লড়াই চলছে — আগে ওটা শেষ করো!'); return false; }
   if (def.type === 'turf' && !TURFS.some(t => !t.owned)) { toast('🏆 সব এলাকাই ইতিমধ্যে তোমার!'); return false; }
+  if (def.type === 'range' && !G.pistolOwned && !G.rocketOwned) { toast('🔫 আগে বাজারের অস্ত্রের দোকান থেকে বন্দুক কেনো!'); return false; }
+  if (def.type === 'zombie' && ZA.active) { toast('🧟 তুমি ইতিমধ্যে এরিনার ভেতরে!'); return false; }
   const a = { def, stage: 'go', tLeft: def.time > 0 ? def.time : null, target: null, dropsLeft: 0 };
   M.active = a;
   if (def.type === 'delivery') {
@@ -2799,6 +3104,32 @@ function startMission(id) {
     const t0 = missionTargetPos();
     if (t0) setBeacon(t0.x, t0.z);
     toast('💰 ৫টা টাকার ড্রপ ছড়ানো আছে — সবগুলো তোলো!');
+  } else if (def.type === 'tank') {
+    a.stage = 'steal';
+    const tp = P5.tankPos();
+    a.target = tp;
+    if (tp) setBeacon(tp.x, tp.z);
+    toast('🪖 সেনানিবাসে গিয়ে ট্যাংকটা চুরি করো!');
+  } else if (def.type === 'heli') {
+    const roof = P5.pickHeliRoof();
+    a.roof = roof;
+    a.target = { x: roof.x, z: roof.z };
+    setBeacon(roof.x, roof.z);
+    toast('🚁 হেলিকপ্টারে উঠে ছাদের মার্কারে নেমে প্যাকেজ পৌঁছে দাও!');
+  } else if (def.type === 'zombie') {
+    a.target = { x: ARENA_C.x, z: ARENA_C.z - 11 };
+    setBeacon(ARENA_C.x, ARENA_C.z - 11);
+    toast('🧟 সদরঘাটের এরিনায় যাও — ওয়েভ ৩ পর্যন্ত টিকে থাকো!');
+  } else if (def.type === 'robot') {
+    a.target = { x: RB.x, z: RB.z };
+    setBeacon(RB.x, RB.z);
+    RB.state = 'active';
+    toast('🤖 রোবট জেগে উঠেছে! রকেট বা ট্যাংক দিয়ে ধ্বংস করো!');
+  } else if (def.type === 'range') {
+    P5.resetBoards();
+    a.target = { x: RANGE_POS.x, z: RANGE_POS.z - 10 };
+    setBeacon(RANGE_POS.x, RANGE_POS.z - 10);
+    toast('🎯 রেঞ্জে দাঁড়িয়ে ৫টা বোর্ডে গুলি করো — ৬০ সেকেন্ড!');
   }
   showObjective();
   AudioSys.chime();
@@ -2971,6 +3302,32 @@ function updateMission(dt, now) {
         if (t) setBeacon(t.x, t.z);
       }
     }
+  } else if (def.type === 'tank') {
+    const inTank = player.mode === 'drive' && player.vehicle && player.vehicle.type === 'tank';
+    if (a.stage === 'steal') {
+      const tp = P5.tankPos();
+      if (tp) a.target = tp;
+      if (inTank) {
+        a.stage = 'deliver';
+        a.target = { x: def.dx, z: def.dz };
+        setBeacon(def.dx, def.dz);
+        toast('🪖 ট্যাংক পেয়েছ! এবার ডিপোতে পৌঁছে দাও!');
+        AudioSys.chime();
+      }
+    } else {
+      a.target = inTank ? { x: def.dx, z: def.dz } : P5.tankPos();
+      if (inTank && dist2d(fp.x, fp.z, def.dx, def.dz) < 7.5) { completeMission(); return; }
+    }
+  } else if (def.type === 'heli') {
+    const hv = player.vehicle;
+    if (player.mode === 'drive' && hv && hv.type === 'heli' && hv.landed && a.roof) {
+      const r = a.roof;
+      if (hv.x > r.minX - 1.5 && hv.x < r.maxX + 1.5 && hv.z > r.minZ - 1.5 && hv.z < r.maxZ + 1.5 && Math.abs(hv.alt - r.h) < 0.6) {
+        completeMission(); return;
+      }
+    }
+  } else if (def.type === 'range') {
+    if (P5.rangeHits >= 5) { completeMission(); return; }
   }
   // objective line (throttled)
   M.objT -= dt;
@@ -2985,8 +3342,13 @@ function updateMission(dt, now) {
     else if (def.type === 'escape') label = G.wanted > 0 ? '🎯 পুলিশকে হারিয়ে আস্তানায় ফিরো' : '🎯 আস্তানায় ঢুকে পড়ো!';
     else if (def.type === 'ram') label = `🎯 প্রতিদ্বন্দ্বীর গাড়িতে ধাক্কা দাও! HP ${toBn(Math.max(0, Math.ceil(M.rival ? M.rival.hp : 0)))}%`;
     else if (def.type === 'boss') label = `🎯 নেতার গাড়ি থামাও! HP ${toBn(Math.max(0, Math.ceil(M.rival ? (M.rival.hp / (M.rival.maxHp || 100)) * 100 : 0)))}%`;
-    else if (def.type === 'chain') label = `🎯 মাল পৌঁছাও — ঠিকানা ${toBn((a.idx || 0) + 1)}/${toBn(def.points.length)}`;
+    else if (def.type === 'chain') label = `🎯 পৌঁছাও — চেকপয়েন্ট ${toBn((a.idx || 0) + 1)}/${toBn(def.points.length)}`;
     else if (def.type === 'turf') label = a.stage === 'fighting' ? '🎯 জোনের ভেতরে থেকে এলাকা দখল করো!' : '🎯 মার্কারে গিয়ে ⚔️ এলাকা দখল শুরু করো';
+    else if (def.type === 'tank') label = a.stage === 'steal' ? '🎯 সেনানিবাস থেকে ট্যাংক চুরি করো!' : '🎯 ট্যাংকটা ডিপোতে পৌঁছে দাও!';
+    else if (def.type === 'heli') label = '🎯 হেলিকপ্টারে ছাদের মার্কারে নামো!';
+    else if (def.type === 'zombie') label = `🎯 এরিনায় টিকে থাকো — ওয়েভ ${toBn(Math.max(1, ZA.wave))}/৩`;
+    else if (def.type === 'robot') label = `🎯 রোবট ধ্বংস করো! HP ${toBn(Math.max(0, Math.ceil(RB.hp / RB.maxHp * 100)))}%`;
+    else if (def.type === 'range') label = `🎯 টার্গেট বোর্ড — মেরেছ ${toBn(P5.rangeHits)}/৫`;
     else label = `🎯 টাকার ড্রপ তোলো — বাকি ${toBn(a.dropsLeft)}টা`;
     $('objectiveText').textContent = label + dTxt + timeTxt;
   }
@@ -2999,7 +3361,7 @@ function setShopBtn(id) {
   currentShop = id;
   const b = $('shopBtn');
   if (!id) { b.classList.remove('show'); return; }
-  b.textContent = id === 'garage' ? '🔧 গ্যারেজ' : id === 'food' ? '🍛 খাবার খাও' : '👕 পোশাক কিনো';
+  b.textContent = id === 'garage' ? '🔧 গ্যারেজ' : id === 'food' ? '🍛 খাবার খাও' : id === 'gun' ? '🔫 অস্ত্রের দোকান' : '👕 পোশাক কিনো';
   b.classList.add('show');
 }
 function updateShopProximity() {
@@ -3009,6 +3371,7 @@ function updateShopProximity() {
   if (player.mode === 'drive' && dist2d(fp.x, fp.z, GARAGE_FRONT.x, GARAGE_FRONT.z) < 7.5) found = 'garage';
   else if (player.mode === 'foot' && dist2d(fp.x, fp.z, FOOD_FRONT.x, FOOD_FRONT.z) < 4.2) found = 'food';
   else if (player.mode === 'foot' && dist2d(fp.x, fp.z, CLOTH_FRONT.x, CLOTH_FRONT.z) < 4.2) found = 'cloth';
+  else if (player.mode === 'foot' && dist2d(fp.x, fp.z, GUN_FRONT.x, GUN_FRONT.z) < 4.2) found = 'gun';
   setShopBtn(found);
 }
 $('shopBtn').addEventListener('click', () => { if (currentShop) openShop(currentShop); });
@@ -3049,7 +3412,7 @@ function shopActionRepair() {
 }
 function shopActionRespray() {
   const v = player.vehicle;
-  if (!v || player.mode !== 'drive' || v.type === 'rickshaw' || G.money < 300) return false;
+  if (!v || player.mode !== 'drive' || ['rickshaw', 'tank', 'truck', 'heli'].includes(v.type) || G.money < 300) return false;
   G.money -= 300; updateMoney();
   resprayVehicle(v);
   if (G.wanted > 0) { G.wanted = 0; G.escapeT = 6; G.bustT = 0; updateStars(); syncPolice(); }
@@ -3118,7 +3481,7 @@ function renderShop() {
     const b2 = document.createElement('button');
     b2.className = 'shopAct';
     b2.textContent = '🎨 রেসপ্রে — ৳৩০০ (নতুন রঙ + ওয়ান্টেড শেষ!)';
-    b2.disabled = v.type === 'rickshaw' || G.money < 300;
+    b2.disabled = ['rickshaw', 'tank', 'truck', 'heli'].includes(v.type) || G.money < 300;
     b2.addEventListener('click', () => { shopActionRespray(); renderShop(); });
     body.appendChild(b2);
     if (v.type === 'rickshaw') {
@@ -3160,6 +3523,43 @@ function renderShop() {
       b.addEventListener('click', () => { if (owned) applyOutfit(o.css); else buyOutfit(o.css); renderShop(); });
       body.appendChild(b);
     }
+  } else if (id === 'gun') {
+    // Phase 5: stylised weapons — spark hits, dazed falls, no blood anywhere
+    $('shopTitle').textContent = '🔫 অস্ত্রের দোকান';
+    const note = document.createElement('p');
+    note.className = 'shopNote';
+    note.textContent = `তোমার কাছে: ${G.pistolOwned ? `🔫 পিস্তল (গুলি ${toBn(G.ammoPistol)}টা)` : 'পিস্তল নেই'} · ${G.rocketOwned ? `🚀 রকেট লঞ্চার (রকেট ${toBn(G.ammoRocket)}টা)` : 'লঞ্চার নেই'} — হাতে নিতে নিচের চিপগুলো ব্যবহার করো।`;
+    body.appendChild(note);
+    const bp = document.createElement('button');
+    bp.className = 'shopAct';
+    if (G.pistolOwned) { bp.textContent = '🔫 পিস্তল — ✓ কেনা আছে'; bp.disabled = true; }
+    else {
+      bp.textContent = '🔫 পিস্তল কেনো — ৳২,৫০০ (সাথে ২০টা গুলি ফ্রি!)';
+      bp.disabled = G.money < 2500;
+      bp.addEventListener('click', () => { if (P5.buyPistol()) renderShop(); });
+    }
+    body.appendChild(bp);
+    const ba = document.createElement('button');
+    ba.className = 'shopAct';
+    ba.textContent = '🔫 পিস্তলের গুলি ×১০ — ৳১০০';
+    ba.disabled = !G.pistolOwned || G.money < 100;
+    ba.addEventListener('click', () => { if (P5.buyAmmo('pistol')) renderShop(); });
+    body.appendChild(ba);
+    const br = document.createElement('button');
+    br.className = 'shopAct';
+    if (G.rocketOwned) { br.textContent = '🚀 রকেট লঞ্চার — ✓ কেনা আছে'; br.disabled = true; }
+    else {
+      br.textContent = '🚀 রকেট লঞ্চার কেনো — ৳৮,০০০ (সাথে ৫টা রকেট ফ্রি!)';
+      br.disabled = G.money < 8000;
+      br.addEventListener('click', () => { if (P5.buyRocket()) renderShop(); });
+    }
+    body.appendChild(br);
+    const bra = document.createElement('button');
+    bra.className = 'shopAct';
+    bra.textContent = '🚀 রকেট ×৫ — ৳৫০০';
+    bra.disabled = !G.rocketOwned || G.money < 500;
+    bra.addEventListener('click', () => { if (P5.buyAmmo('rocket')) renderShop(); });
+    body.appendChild(bra);
   }
 }
 
@@ -3295,7 +3695,7 @@ function hurtPlayer(n) {
 const gangMembers = [];
 function spawnMember(turf, gang, opts = {}) {
   const shirt = gang === 'own' ? '#2e7d5b' : turf.shirt;
-  const grp = makeCharacter({ colorCss: shirt, seed: opts.seed || ('gang|' + turf.id + '|' + Math.random().toString(36).slice(2)), kind: 'npcM' });
+  const grp = makeCharacter({ colorCss: shirt, seed: opts.seed || ('gang|' + turf.id + '|' + Math.random().toString(36).slice(2)), kind: 'npcM', prop: opts.prop || null, cap: !!opts.cap });
   let x = opts.x, z = opts.z;
   if (x === undefined || z === undefined) {
     x = turf.cx; z = turf.cz;
@@ -3320,7 +3720,10 @@ function spawnMember(turf, gang, opts = {}) {
   return m;
 }
 function spawnLoiterMembers(turf, n, gang) {
-  for (let i = 0; i < n; i++) spawnMember(turf, gang, { bat: gang === 'rival' && i === 0 });
+  for (let i = 0; i < n; i++) spawnMember(turf, gang, {
+    bat: gang === 'rival' && i === 0,
+    prop: gang === 'rival' ? (i === 1 ? 'chain' : null) : (i === 1 ? 'scarf' : null)
+  });
 }
 function killMember(m) {
   if (m.dead) return;
@@ -3438,6 +3841,9 @@ function resolvePunchHit() {
     const d = Math.hypot(dx, dz);
     return d <= reach && (d < 0.5 || (dx * fx + dz * fz) / d > 0.3);
   };
+  // Phase 5 targets first: arena zombies, then the robot (fists just clang off it)
+  if (p5PunchZombie(inArc)) return;
+  if (RB.grp && RB.state !== 'dead' && inArc(RB.x, RB.z)) { p5HitRobot(0, 'melee'); return; }
   for (const m of gangMembers) {
     if (m.dead || m.state === 'dazed' || m.state === 'flee') continue;
     if (inArc(m.x, m.z)) { hitMember(m); return; }
@@ -4220,6 +4626,1435 @@ $('setQualityBtn').addEventListener('click', () => P4.cycleQuality());
 $('setDayBtn').addEventListener('click', () => P4.setDayLock(!P4.settings.dayLock));
 P4.syncSettingsUI();
 
+/* ================================================================
+   PHASE 5 — পূর্ণতা প্যাক: সেনানিবাস + ট্যাংক + হেলিকপ্টার · অস্ত্রের
+   দোকান · জম্বি এরিনা · রোবট বস · ৬ নতুন মিশন · 3D ডিটেইল পাস
+   Everything stays stylised and non-graphic: hits spark (💥), the
+   defeated fall/daze/despawn cartoon-style. No blood, ever.
+   ================================================================ */
+AudioSys.bang = function (big) { this.crash(big ? 0.75 : 0.38); this.tone(big ? 105 : 170, big ? 0.3 : 0.13, 'square', 0.18, 0, 55); };
+AudioSys.boom = function () { this.crash(1); this.tone(52, 0.7, 'sine', 0.38, 0, 30); };
+AudioSys.groan = function () { this.tone(rand(70, 110), 0.5, 'sawtooth', 0.05, 0, 55); };
+AudioSys.clang = function () { this.tone(1250, 0.08, 'square', 0.07); this.tone(340, 0.14, 'square', 0.06, 0.02, 180); };
+
+/* Phase 5 static geometry goes into its OWN batches (the Phase 1 batches are already built) */
+const p5Solid = new GeomBatch(new THREE.MeshLambertMaterial({ vertexColors: true }));
+const p5Basic = new GeomBatch(new THREE.MeshBasicMaterial({ vertexColors: true }));
+function p5Box(w, h, d, x, y, z, color, ry = 0, rx = 0, rz = 0) { p5Solid.add(unitBox, M4(x, y, z, w, h, d, ry, rx, rz), color); }
+function p5BoxB(w, h, d, x, y, z, color, ry = 0, rx = 0, rz = 0) { p5Basic.add(unitBox, M4(x, y, z, w, h, d, ry, rx, rz), color); }
+function p5Cyl(rt, rb, h, seg, x, y, z, color, rx = 0, rz = 0) { p5Solid.add(new THREE.CylinderGeometry(rt, rb, h, seg), M4(x, y, z, 1, 1, 1, 0, rx, rz), color); }
+function makeLabelSprite() {
+  const c = document.createElement('canvas'); c.width = 320; c.height = 80;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sp.scale.set(8.4, 2.1, 1);
+  sp.userData.canvas = c; sp.userData.tex = tex;
+  return sp;
+}
+function drawLabel(sp, text, color = '#ffe082') {
+  const { canvas, tex } = sp.userData;
+  const g = canvas.getContext('2d');
+  g.clearRect(0, 0, 320, 80);
+  g.fillStyle = 'rgba(8,14,20,0.74)';
+  g.beginPath(); g.roundRect(6, 8, 308, 64, 14); g.fill();
+  g.font = 'bold 30px "Hind Siliguri","Noto Sans Bengali",sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = color;
+  g.fillText(text, 160, 42);
+  tex.needsUpdate = true;
+}
+function groundHeightAt(x, z) {
+  let h = 0;
+  for (const r of ROOFS) if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ && r.h > h) h = r.h;
+  return h;
+}
+function addWantedQuiet(n) {
+  if (G.over) return;
+  const before = G.wanted;
+  G.wanted = clamp(G.wanted + n, 0, 5);
+  if (G.wanted !== before) { updateStars(); syncPolice(); }
+}
+
+/* ---------------- MILITARY BASE (সেনানিবাস, NE corner) ---------------- */
+{
+  const BX = BASE_POS.x, BZ = BASE_POS.z; // 126, -126 — fence x 104..148, z -147..-105
+  p5Box(46, 0.07, 44, BX, 0.035, BZ, 0x8f9484);                       // concrete apron
+  // perimeter fence (west side has the 8 m gate gap at z -130..-122)
+  p5Box(44, 2.3, 0.25, BX, 1.15, -147, 0x5a6650);
+  p5Box(44, 2.3, 0.25, BX, 1.15, -105, 0x5a6650);
+  p5Box(0.25, 2.3, 42, 148, 1.15, BZ, 0x5a6650);
+  p5Box(0.25, 2.3, 17, 104, 1.15, -138.5, 0x5a6650);
+  p5Box(0.25, 2.3, 17, 104, 1.15, -113.5, 0x5a6650);
+  p5Box(44, 0.18, 0.34, BX, 2.42, -147, 0x49523c);
+  p5Box(44, 0.18, 0.34, BX, 2.42, -105, 0x49523c);
+  for (let fx = 106; fx <= 148; fx += 7) { p5Box(0.3, 2.7, 0.3, fx, 1.35, -147, 0x3f4a38); p5Box(0.3, 2.7, 0.3, fx, 1.35, -105, 0x3f4a38); }
+  colliders.push({ minX: 103.8, maxX: 148.2, minZ: -147.3, maxZ: -146.7 });
+  colliders.push({ minX: 103.8, maxX: 148.2, minZ: -105.3, maxZ: -104.7 });
+  colliders.push({ minX: 147.7, maxX: 148.3, minZ: -147, maxZ: -105 });
+  colliders.push({ minX: 103.7, maxX: 104.3, minZ: -147, maxZ: -130.2 });
+  colliders.push({ minX: 103.7, maxX: 104.3, minZ: -121.8, maxZ: -105 });
+  // gate posts + sign
+  p5Box(0.5, 3.4, 0.5, 104, 1.7, -130.4, 0x49523c);
+  p5Box(0.5, 3.4, 0.5, 104, 1.7, -121.6, 0x49523c);
+  const baseSign = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 1.9),
+    new THREE.MeshBasicMaterial({ map: signTexture('🪖 সেনানিবাস', '#49523c'), side: THREE.DoubleSide }));
+  baseSign.position.set(103.6, 3.6, -126); baseSign.rotation.y = -Math.PI / 2;
+  scene.add(baseSign);
+  // barracks A + B (landable roofs)
+  for (const [bx, bz] of [[112, -139], [133, -139]]) {
+    p5Box(13, 4.2, 6.5, bx, 2.1, bz, 0x9aa184);
+    p5Box(13.5, 0.35, 7, bx, 4.38, bz, 0x6d7256);
+    p5Box(1.4, 2.4, 0.15, bx, 1.2, bz + 3.3, 0x3a3f33);
+    p5Box(2.6, 1.1, 0.12, bx - 3.6, 2.9, bz + 3.3, 0x2c3844);
+    p5Box(2.6, 1.1, 0.12, bx + 3.6, 2.9, bz + 3.3, 0x2c3844);
+    colliders.push({ minX: bx - 6.5, maxX: bx + 6.5, minZ: bz - 3.25, maxZ: bz + 3.25 });
+    ROOFS.push({ minX: bx - 6.5, maxX: bx + 6.5, minZ: bz - 3.25, maxZ: bz + 3.25, h: 4.6 });
+  }
+  // watchtower (NE corner)
+  for (const [lx, lz] of [[144, -140.5], [147, -140.5], [144, -137.5], [147, -137.5]])
+    p5Box(0.35, 7, 0.35, lx, 3.5, lz, 0x6d7256);
+  p5Box(3.6, 0.3, 3.6, 145.5, 7.1, -139, 0x49523c);
+  p5Box(3.2, 2, 3.2, 145.5, 8.2, -139, 0x9aa184);
+  p5Box(3.9, 0.25, 3.9, 145.5, 9.35, -139, 0x3f4a38);
+  colliders.push({ minX: 143.7, maxX: 147.3, minZ: -140.8, maxZ: -137.2 });
+  ROOFS.push({ minX: 143.9, maxX: 147.1, minZ: -140.6, maxZ: -137.4, h: 9.5 });
+  // helipad
+  p5Cyl(7, 7, 0.14, 24, 134, 0.07, -112, 0x3c4147);
+  p5BoxB(0.7, 0.03, 3.6, 132.6, 0.15, -112, 0xf5f5f0);
+  p5BoxB(0.7, 0.03, 3.6, 135.4, 0.15, -112, 0xf5f5f0);
+  p5BoxB(2.1, 0.03, 0.7, 134, 0.15, -112, 0xf5f5f0);
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2;
+    p5BoxB(0.4, 0.16, 0.4, 134 + Math.sin(a) * 6.6, 0.2, -112 + Math.cos(a) * 6.6, 0xffd54f);
+  }
+  // parade-ground marker ring (the robot's home)
+  p5BoxB(6.4, 0.03, 0.5, 118, 0.06, -108.5, 0xd7e0b8);
+  p5BoxB(6.4, 0.03, 0.5, 118, 0.06, -123.5, 0xd7e0b8);
+  const baseLabel = makeLabelSprite();
+  baseLabel.position.set(104, 4.6, -126);
+  drawLabel(baseLabel, '🪖 সেনানিবাস', '#d7e0b8');
+  scene.add(baseLabel);
+}
+
+/* ---------------- GUN SHOP + SHOOTING RANGE (বাজার) ---------------- */
+const P5_BOARDS = [];
+{
+  p5Box(10, 5, 8, GUN_POS.x, 2.5, GUN_POS.z, 0x6b5a4a);
+  p5Box(10.6, 0.4, 8.6, GUN_POS.x, 5.2, GUN_POS.z, 0x4a3b30);
+  p5Box(2.2, 2.6, 0.15, GUN_POS.x, 1.3, GUN_POS.z - 4.05, 0x2c2118);
+  p5Box(3.4, 1.2, 0.12, GUN_POS.x - 2.8, 3.4, GUN_POS.z - 4.05, 0x22303c);
+  p5Box(3.4, 1.2, 0.12, GUN_POS.x + 2.8, 3.4, GUN_POS.z - 4.05, 0x22303c);
+  const gunSign = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.75),
+    new THREE.MeshBasicMaterial({ map: signTexture('🔫 অস্ত্র ঘর', '#7a1f1f'), side: THREE.DoubleSide }));
+  gunSign.position.set(GUN_POS.x, 4.4, GUN_POS.z - 4.35); gunSign.rotation.y = Math.PI;
+  scene.add(gunSign);
+  colliders.push({ minX: GUN_POS.x - 5, maxX: GUN_POS.x + 5, minZ: GUN_POS.z - 4, maxZ: GUN_POS.z + 4 });
+  ROOFS.push({ minX: GUN_POS.x - 5, maxX: GUN_POS.x + 5, minZ: GUN_POS.z - 4, maxZ: GUN_POS.z + 4, h: 5.4 });
+  BUILDINGS.push({ x: GUN_POS.x, z: GUN_POS.z, w: 10, d: 8, h: 5, style: 'special' });
+  // range: backstop + 5 target boards behind the shop
+  p5Box(20, 3.2, 0.6, RANGE_POS.x, 1.6, 84, 0x7a6a55);
+  p5Box(20, 0.4, 0.8, RANGE_POS.x, 3.4, 84, 0x5d4c3a);
+  colliders.push({ minX: RANGE_POS.x - 10, maxX: RANGE_POS.x + 10, minZ: 83.7, maxZ: 84.3 });
+  ROOFS.push({ minX: RANGE_POS.x - 10, maxX: RANGE_POS.x + 10, minZ: 83.7, maxZ: 84.3, h: 3.6 });
+  const boardTex = canvasTexture(128, 128, (g, w, h) => {
+    g.fillStyle = '#f5f0e0'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#e53935'; g.beginPath(); g.arc(64, 64, 52, 0, 7); g.fill();
+    g.fillStyle = '#f5f0e0'; g.beginPath(); g.arc(64, 64, 36, 0, 7); g.fill();
+    g.fillStyle = '#e53935'; g.beginPath(); g.arc(64, 64, 21, 0, 7); g.fill();
+    g.fillStyle = '#1c1f22'; g.beginPath(); g.arc(64, 64, 9, 0, 7); g.fill();
+  });
+  for (let i = 0; i < 5; i++) {
+    const bx = 80 + i * 4, bz = 80;
+    p5Cyl(0.06, 0.06, 1.5, 6, bx, 0.75, bz, 0x4a4038);
+    const grp = new THREE.Group();
+    grp.position.set(bx, 1.85, bz);
+    const board = new THREE.Mesh(new THREE.CircleGeometry(0.62, 20),
+      new THREE.MeshBasicMaterial({ map: boardTex, side: THREE.DoubleSide }));
+    grp.add(board);
+    scene.add(grp);
+    P5_BOARDS.push({ grp, x: bx, z: bz, hit: false });
+  }
+  const standRing = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.9, 24),
+    new THREE.MeshBasicMaterial({ color: 0xe53935, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+  standRing.rotation.x = -Math.PI / 2;
+  standRing.position.set(RANGE_POS.x, 0.06, 67);
+  scene.add(standRing);
+}
+
+/* ---------------- ZOMBIE ARENA (সদরঘাট riverfront) ---------------- */
+const ARENA = { hw: 17, hd: 8, gateCol: { minX: -64.3, maxX: -59.7, minZ: 103.6, maxZ: 105.4 }, label: null };
+{
+  const cx = ARENA_C.x, cz = ARENA_C.z; // -62, 113 — x -79..-45, z 105..121
+  const wallC = 0x8a8f7a, trimC = 0x33691e;
+  // north wall with the gate gap (x -64.3..-59.7)
+  p5Box(14.7, 2.4, 0.5, cx - 9.65, 1.2, cz - 8, wallC);
+  p5Box(14.7, 2.4, 0.5, cx + 9.65, 1.2, cz - 8, wallC);
+  p5Box(34.5, 2.4, 0.5, cx, 1.2, cz + 8, wallC);
+  p5Box(0.5, 2.4, 16.5, cx - 17, 1.2, cz, wallC);
+  p5Box(0.5, 2.4, 16.5, cx + 17, 1.2, cz, wallC);
+  p5Box(14.7, 0.35, 0.6, cx - 9.65, 2.55, cz - 8, trimC);
+  p5Box(14.7, 0.35, 0.6, cx + 9.65, 2.55, cz - 8, trimC);
+  p5Box(34.5, 0.35, 0.6, cx, 2.55, cz + 8, trimC);
+  // gate posts
+  p5Box(0.45, 3, 0.45, cx - 2.4, 1.5, cz - 8, 0x4a4f3a);
+  p5Box(0.45, 3, 0.45, cx + 2.4, 1.5, cz - 8, 0x4a4f3a);
+  colliders.push({ minX: cx - 17.2, maxX: cx - 2.3, minZ: cz - 8.25, maxZ: cz - 7.75 });
+  colliders.push({ minX: cx + 2.3, maxX: cx + 17.2, minZ: cz - 8.25, maxZ: cz - 7.75 });
+  colliders.push({ minX: cx - 17.2, maxX: cx + 17.2, minZ: cz + 7.75, maxZ: cz + 8.25 });
+  colliders.push({ minX: cx - 17.25, maxX: cx - 16.75, minZ: cz - 8, maxZ: cz + 8 });
+  colliders.push({ minX: cx + 16.75, maxX: cx + 17.25, minZ: cz - 8, maxZ: cz + 8 });
+  // spooky trim: warning stripes + a couple of crates inside
+  p5BoxB(1.1, 0.5, 0.56, cx - 6, 0.8, cz - 8, 0xffc844);
+  p5BoxB(1.1, 0.5, 0.56, cx + 6, 0.8, cz - 8, 0xffc844);
+  p5Box(1.2, 1.2, 1.2, cx - 12, 0.6, cz + 4, 0x7a6a55);
+  p5Box(1.2, 1.2, 1.2, cx + 13, 0.6, cz - 3, 0x7a6a55);
+  p5Box(1.2, 1.2, 1.2, cx + 4, 0.6, cz + 5.5, 0x6b5a45);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.0, 26),
+    new THREE.MeshBasicMaterial({ color: 0x69a84f, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(cx, 0.06, cz - 11.2);
+  scene.add(ring);
+  ARENA.label = makeLabelSprite();
+  ARENA.label.position.set(cx, 3.6, cz - 10.6);
+  scene.add(ARENA.label);
+}
+function redrawArenaLabel() {
+  drawLabel(ARENA.label, G.bestWave > 0 ? `🧟 জম্বি এরিনা · সেরা: ওয়েভ ${toBn(G.bestWave)}` : '🧟 জম্বি এরিনা · ঢোকা ৳২০০', '#a5e08a');
+}
+redrawArenaLabel();
+
+/* ---------------- 3D DETAIL PASS (Limon: "গ্রাফিক্সের ডিটেইলস এড করো 3D") ----------------
+   Almost everything lands in the two Phase 5 batches above, so the whole
+   pass costs ~2 draw calls no matter how many thousands of boxes it adds. */
+const P5C = { balconies: 0, parapets: 0, acUnits: 0, roofTanks: 0, zebras: 0, stalls: 0, signs: 0, billboards: 0, armLamps: 0, manholes: 0, bins: 0, benches: 0, shelters: 0, wirePoles: 0, rickshawProps: 0, trees: 0 };
+function awning(x, z, w, c1, c2, ry = 0) {
+  // striped sloped canvas over a shop front — 5 stripe boxes, alternating colours
+  const C = Math.cos(ry), S = Math.sin(ry);
+  for (let i = 0; i < 5; i++) {
+    const ox = -w / 2 + (i + 0.5) * (w / 5), oz = 0;
+    p5Solid.add(unitBox, M4(x + ox * C + oz * S, 3.05, z - ox * S + oz * C, w / 5 + 0.02, 0.07, 1.5, ry, -0.5, 0), i % 2 ? c1 : c2);
+  }
+}
+{
+  /* ---- buildings: balconies, parapets, white roof tanks, AC units ---- */
+  for (const b of BUILDINGS) {
+    if (b.style === 'slum') continue;
+    const rnd = Math.random;
+    if (b.style !== 'special' && b.h >= 7 && rnd() < 0.52) {
+      const floors = Math.min(3, Math.floor((b.h - 3.4) / 3.1));
+      for (let f = 0; f < floors; f++) {
+        if (rnd() < 0.35) continue;
+        const fy = 3.3 + f * 3.1;
+        const bx = b.x + pick([-b.w / 4, 0, b.w / 4]);
+        const bz = b.z + b.d / 2;
+        const railC = pick([0x4a5560, 0x7fb069, 0xb8b0a4, 0x8e5b2f]);
+        p5Box(2.0, 0.14, 0.85, bx, fy, bz + 0.42, 0xb8b0a4);                    // slab
+        p5Box(2.0, 0.06, 0.06, bx, fy + 0.58, bz + 0.82, railC);               // top rail
+        p5Box(0.06, 0.06, 0.8, bx - 0.97, fy + 0.58, bz + 0.42, railC);
+        p5Box(0.06, 0.06, 0.8, bx + 0.97, fy + 0.58, bz + 0.42, railC);
+        for (const px of [-0.66, 0, 0.66]) p5Box(0.05, 0.55, 0.05, bx + px, fy + 0.3, bz + 0.82, railC);
+        p5Box(0.9, 1.15, 0.05, bx, fy + 0.62, bz + 0.03, 0x3a4148);            // balcony door
+        P5C.balconies++;
+      }
+    }
+    if (rnd() < 0.5) {
+      const py = b.h + 0.62;
+      p5Box(b.w + 0.3, 0.5, 0.18, b.x, py, b.z + b.d / 2 + 0.06, 0xa89a86);
+      p5Box(b.w + 0.3, 0.5, 0.18, b.x, py, b.z - b.d / 2 - 0.06, 0xa89a86);
+      p5Box(0.18, 0.5, b.d + 0.3, b.x + b.w / 2 + 0.06, py, b.z, 0xa89a86);
+      p5Box(0.18, 0.5, b.d + 0.3, b.x - b.w / 2 - 0.06, py, b.z, 0xa89a86);
+      P5C.parapets++;
+    }
+    if (b.style !== 'special' && rnd() < 0.34) {
+      p5Cyl(0.55, 0.55, 1.15, 10, b.x + b.w / 4, b.h + 0.95, b.z - b.d / 4, 0xf0f2f0);  // white PVC tank
+      P5C.roofTanks++;
+    }
+    if (b.style !== 'special' && b.h >= 6 && rnd() < 0.48) {
+      const n = 1 + Math.floor(rnd() * 3);
+      for (let i = 0; i < n; i++) {
+        const ax = b.x + rand(-b.w / 3, b.w / 3), ay = rand(2.6, b.h - 1.2);
+        p5Box(0.78, 0.58, 0.3, ax, ay, b.z + b.d / 2 + 0.16, 0xc9ced2);
+        p5Box(0.6, 0.4, 0.03, ax, ay, b.z + b.d / 2 + 0.32, 0x6a7076);
+        P5C.acUnits++;
+      }
+    }
+  }
+  /* ---- shop awnings on the existing special shops + the gun shop ---- */
+  awning(FOOD_POS.x, FOOD_POS.z - 4.6, 6, 0xe53935, 0xf5f0e0);
+  awning(CLOTH_POS.x, CLOTH_POS.z - 4.6, 6, 0x6d3ba3, 0xf5f0e0);
+  awning(GUN_POS.x, GUN_POS.z - 4.6, 6, 0x33691e, 0xf5f0e0);
+  awning(GARAGE_POS.x, GARAGE_POS.z + 5.6, 7, 0x37474f, 0xf5c542);
+  /* ---- tea stalls (চায়ের দোকান) on sidewalks ---- */
+  for (const [sx, sz] of [[8.8, -60], [-8.8, 70], [104.6, -20], [-104.6, -70], [8.8, 108], [-60, 8.8]]) {
+    p5Box(1.9, 1.0, 0.9, sx, 0.5, sz, 0x8e5b2f);
+    p5Box(2.0, 0.08, 1.0, sx, 1.04, sz, 0xd8cfc0);
+    p5Box(0.34, 0.3, 0.34, sx - 0.5, 1.2, sz, 0xb9c0c7);                     // kettle
+    p5Box(1.6, 0.09, 0.45, sx, 0.45, sz + 1.0, 0x6d4c33);                    // bench
+    p5Box(0.09, 2.3, 0.09, sx - 1.0, 1.15, sz - 0.6, 0x6d4c33);
+    p5Box(0.09, 2.3, 0.09, sx + 1.0, 1.15, sz - 0.6, 0x6d4c33);
+    p5Solid.add(unitBox, M4(sx, 2.42, sz - 0.15, 2.5, 0.07, 1.7, 0, -0.28, 0), 0xe67e22);
+    colliders.push({ minX: sx - 1, maxX: sx + 1, minZ: sz - 0.6, maxZ: sz + 0.6 });
+    P5C.stalls++;
+  }
+  /* ---- zebra crossings at 4 junctions ---- */
+  for (const [jx, jz] of [[0, 0], [96, 0], [0, -96], [-96, 96]]) {
+    for (let i = 0; i < 6; i++) {
+      p5BoxB(0.9, 0.03, 5.6, jx - 6 + i * 2.4, 0.05, jz + 11.5, 0xf2f2f2);
+      p5BoxB(5.6, 0.03, 0.9, jx + 11.5, 0.05, jz - 6 + i * 2.4, 0xf2f2f2);
+      P5C.zebras += 2;
+    }
+  }
+  /* ---- sidewalk curbs along the avenues ---- */
+  for (const c of AVENUES) {
+    p5Box(0.35, 0.15, 268, c - 7.8, 0.075, -19, 0x9aa0a3);
+    p5Box(0.35, 0.15, 268, c + 7.8, 0.075, -19, 0x9aa0a3);
+    p5Box(268, 0.15, 0.35, 0, 0.075, c - 7.8, 0x9aa0a3);
+    p5Box(268, 0.15, 0.35, 0, 0.075, c + 7.8, 0x9aa0a3);
+  }
+  /* ---- manhole covers on the roads ---- */
+  for (let i = 0; i < 20; i++) {
+    const onX = Math.random() < 0.5;
+    const c = pick(ROAD_CENTERS), t = rand(-130, 110);
+    p5Cyl(0.52, 0.52, 0.035, 10, onX ? c + rand(-3, 3) : t, 0.045, onX ? t : c + rand(-3, 3), 0x2c2f33);
+    P5C.manholes++;
+  }
+  /* ---- dustbins ---- */
+  for (const [bx, bz] of [[74, -16], [-28, 52], [88, 52], [102, -44], [10, 30], [-12, 44], [56, 6], [-56, -6], [26, -14], [0, 106]]) {
+    p5Cyl(0.32, 0.28, 0.72, 9, bx, 0.36, bz, 0x2e7d4f);
+    P5C.bins++;
+  }
+  /* ---- park benches + bus-stop shelters ---- */
+  for (const [bx, bz, ry] of [[-14, 27, 0], [12, 27, 0], [-18, 43, 0.4], [16, 43, -0.4], [0, 24, 0], [-4, 46, 0]]) {
+    p5Box(1.9, 0.09, 0.5, bx, 0.5, bz, 0x2e7d4f, ry);
+    p5Box(1.9, 0.5, 0.08, bx, 0.85, bz - 0.24, 0x2e7d4f, ry);
+    p5Box(0.12, 0.5, 0.45, bx - 0.8, 0.25, bz, 0x3a3f44, ry);
+    p5Box(0.12, 0.5, 0.45, bx + 0.8, 0.25, bz, 0x3a3f44, ry);
+    P5C.benches++;
+  }
+  for (const [sx, sz, ry] of [[104.6, -44, Math.PI / 2], [-8.8, -60, 0], [8.8, 20, 0]]) {
+    const C = Math.cos(ry), S = Math.sin(ry);
+    const P = (w, h, d, ox, oy, oz, col) => p5Solid.add(unitBox, M4(sx + ox * C + oz * S, oy, sz - ox * S + oz * C, w, h, d, ry), col);
+    P(2.8, 0.1, 1.3, 0, 2.25, 0, 0x205a9e);
+    P(0.09, 2.25, 0.09, -1.25, 1.12, -0.5, 0x3a3f44);
+    P(0.09, 2.25, 0.09, 1.25, 1.12, -0.5, 0x3a3f44);
+    P(2.2, 0.08, 0.45, 0, 0.55, -0.35, 0x6d4c33);
+    P5C.shelters++;
+  }
+  /* ---- curved-arm lamp posts along the lanes ---- */
+  for (let i = 0; i < 12; i++) {
+    const along = -90 + i * 16;
+    const lx = i % 2 ? 52.6 : -52.6, lz = along;
+    p5Cyl(0.07, 0.1, 4.6, 6, lx, 2.3, lz, 0x3a4148);
+    p5Box(0.09, 0.09, 1.1, lx + (lx > 0 ? -0.5 : 0.5), 4.62, lz, 0x3a4148);
+    p5Solid.add(new THREE.SphereGeometry(0.17, 8, 6), M4(lx + (lx > 0 ? -1.0 : 1.0), 4.55, lz), 0xe8e4c8);
+    const hz = i * 16 - 90;
+    p5Cyl(0.07, 0.1, 4.6, 6, hz, 2.3, i % 2 ? -52.6 : 52.6, 0x3a4148);
+    P5C.armLamps++;
+  }
+  /* ---- utility poles + overhead wires along two streets ---- */
+  const wirePts = [];
+  function wireRun(poles) {
+    for (const [px, pz] of poles) {
+      p5Cyl(0.09, 0.12, 7, 6, px, 3.5, pz, 0x5d4630);
+      p5Box(1.4, 0.1, 0.1, px, 6.6, pz, 0x5d4630);
+      P5C.wirePoles++;
+    }
+    for (let i = 0; i < poles.length - 1; i++) {
+      const [ax, az] = poles[i], [bx, bz] = poles[i + 1];
+      for (const wy of [6.75, 6.4]) {
+        for (let s = 0; s < 4; s++) {
+          const t0 = s / 4, t1 = (s + 1) / 4;
+          wirePts.push(ax + (bx - ax) * t0, wy - Math.sin(t0 * Math.PI) * 0.9, az + (bz - az) * t0);
+          wirePts.push(ax + (bx - ax) * t1, wy - Math.sin(t1 * Math.PI) * 0.9, az + (bz - az) * t1);
+        }
+      }
+    }
+  }
+  const runA = [], runB = [];
+  for (let t = -120; t <= 96; t += 24) { runA.push([105.5, t]); runB.push([t, -105.5]); }
+  wireRun(runA); wireRun(runB);
+  const wireGeo = new THREE.BufferGeometry();
+  wireGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(wirePts), 3));
+  const wires = new THREE.LineSegments(wireGeo, new THREE.LineBasicMaterial({ color: 0x1c1f22 }));
+  wires.frustumCulled = false;
+  scene.add(wires);
+  /* ---- hanging shop signboards (বাজার + গলি rows) ---- */
+  const hangSpots = [
+    [58, 54, 'চা ঘর', '#c0392b'], [66, 54, 'মোবাইল', '#205a9e'], [78, 54, 'হোটেল', '#1e7a46'], [96, 54, 'বই ঘর', '#6d3ba3'],
+    [-58, -44, 'মিষ্টি', '#e67e22'], [-70, -52, 'ফার্মেসি', '#00897b'], [-58, 58, 'রিচার্জ', '#7a3b2e'], [20, 104, 'নৌকা ঘাট', '#2b6d8a']
+  ];
+  for (const [sx, sz, txt, bg] of hangSpots) {
+    p5Cyl(0.06, 0.08, 3, 6, sx, 1.5, sz, 0x3a4148);
+    p5Box(1.5, 0.07, 0.07, sx, 2.95, sz - 0.6, 0x3a4148);
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0),
+      new THREE.MeshBasicMaterial({ map: signTexture(txt, bg), side: THREE.DoubleSide }));
+    s.position.set(sx, 2.35, sz - 1.25);
+    scene.add(s);
+    P5C.signs++;
+  }
+  /* ---- 3 new billboards ---- */
+  const newAds = [
+    adTexture(['নতুন সিনেমা', 'আসছে শীঘ্রই'], '#7a1f3d', '#ffe082'),
+    adTexture(['বাইক মেলা', 'সস্তায় বাইক'], '#123a6e', '#ffffff'),
+    adTexture(['চায়ের আড্ডা', 'বিকেল ৪টায়'], '#8e5b2f', '#fff7d6')
+  ];
+  [[30, 108, 0.3], [-112, -16, 1.2], [118, 26, -1.1]].forEach(([bx, bz, ry], i) => {
+    p5Box(0.22, 11, 0.22, bx - Math.sin(ry) * 3.4, 5.5, bz - Math.cos(ry) * 3.4, 0x3a4148);
+    p5Box(0.22, 11, 0.22, bx + Math.sin(ry) * 3.4, 5.5, bz + Math.cos(ry) * 3.4, 0x3a4148);
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 7.2),
+      new THREE.MeshBasicMaterial({ map: newAds[i], side: THREE.DoubleSide }));
+    b.position.set(bx, 12.5, bz); b.rotation.y = ry;
+    scene.add(b);
+    P5C.billboards++;
+  });
+  /* ---- static rickshaw stands (merged into the batch — no per-vehicle cost) ---- */
+  function standRickshaw(x, z, ry, colorHex) {
+    const C = Math.cos(ry), S = Math.sin(ry);
+    const B = (w, h, d, ox, oy, oz, col) => p5Solid.add(unitBox, M4(x + ox * C + oz * S, oy, z - ox * S + oz * C, w, h, d, ry), col);
+    B(1.3, 0.12, 2.6, 0, 0.55, 0, 0x3a3f44);
+    B(1.25, 0.42, 0.7, 0, 0.82, -0.78, colorHex);
+    B(1.25, 0.62, 0.12, 0, 1.2, -1.14, colorHex);
+    B(1.5, 0.07, 1.6, 0, 1.98, -0.72, 0xf3ead2);
+    B(0.42, 0.1, 0.42, 0, 0.98, 0.5, 0x222222);
+    const wg = new THREE.CylinderGeometry(0.3, 0.3, 0.08, 10).rotateZ(Math.PI / 2);
+    p5Solid.add(wg, M4(x + 0 * C + 1.18 * S, 0.3, z - 0 * S + 1.18 * C, 1, 1, 1, ry), 0x1b1d1f);
+    p5Solid.add(wg, M4(x - 0.62 * C - 0.55 * S, 0.3, z + 0.62 * S - 0.55 * C, 1, 1, 1, ry), 0x1b1d1f);
+    p5Solid.add(wg, M4(x + 0.62 * C - 0.55 * S, 0.3, z - 0.62 * S - 0.55 * C, 1, 1, 1, ry), 0x1b1d1f);
+    P5C.rickshawProps++;
+  }
+  standRickshaw(102.5, -40, 0.2, 0xd84315);
+  standRickshaw(102.5, -47, -0.15, 0x2e7d5b);
+  standRickshaw(80, 57.5, Math.PI, 0xc2185b);
+  standRickshaw(94, 57.5, Math.PI, 0x6d3ba3);
+  standRickshaw(-20, 106.5, 0.5, 0xe67e22);
+  /* ---- construction site (মতিঝিল corner): frame + barriers + crane ---- */
+  {
+    const cx = CONSTR_POS.x, cz = CONSTR_POS.z;
+    for (const [ox, oz] of [[-6, -5], [6, -5], [-6, 5], [6, 5], [0, -5], [0, 5]])
+      p5Box(0.55, 9, 0.55, cx + ox, 4.5, cz + oz, 0xb9bdc2);
+    p5Box(13.5, 0.4, 11.5, cx, 4.7, cz, 0xa8adb3);
+    p5Box(9, 0.4, 11.5, cx - 2, 9.2, cz, 0xa8adb3);
+    for (let i = 0; i < 5; i++) p5Box(0.4, 2.2, 0.4, cx - 5 + i * 2.6, 10.4, cz - 4.6, 0xb9bdc2);
+    for (let i = 0; i < 6; i++)
+      p5Box(2.2, 0.8, 0.35, cx - 11 + i * 4.4, 0.4, cz + 10.5, i % 2 ? 0xf5f5f0 : 0xe67e22);
+    p5Box(1.4, 15, 1.4, cx + 9, 7.5, cz - 7, 0xd8a013);   // crane tower (static)
+    colliders.push({ minX: cx - 6.8, maxX: cx + 6.8, minZ: cz - 5.8, maxZ: cz + 5.8 });
+    colliders.push({ minX: cx + 8.2, maxX: cx + 9.8, minZ: cz - 7.8, maxZ: cz - 6.2 });
+    ROOFS.push({ minX: cx - 6.8, maxX: cx + 6.8, minZ: cz - 5.8, maxZ: cz + 5.8, h: 4.95 });
+  }
+}
+/* crane jib — one merged mesh on a pivot, turns slowly */
+const craneJib = new THREE.Group();
+{
+  const jibMesh = vcMesh([
+    { geo: BOX(11, 0.45, 0.45), color: 0xd8a013, x: 3.6 },
+    { geo: BOX(3.4, 0.8, 0.8), color: 0x8a9298, x: -3.4 },
+    { geo: BOX(0.06, 6.5, 0.06), color: 0x3a3f44, x: 8.6, y: -3.4 },
+    { geo: BOX(0.5, 0.5, 0.5), color: 0xb03030, x: 8.6, y: -6.6 },
+    { geo: BOX(0.3, 2.2, 0.3), color: 0xd8a013, y: 1.2 }
+  ]);
+  craneJib.add(jibMesh);
+  craneJib.position.set(CONSTR_POS.x + 9, 15.4, CONSTR_POS.z - 7);
+  scene.add(craneJib);
+}
+/* park fountain — basin in the batch, animated water on top */
+const fountainCone = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.7, 12),
+  new THREE.MeshBasicMaterial({ color: 0x9fd8ef, transparent: true, opacity: 0.65, depthWrite: false }));
+{
+  p5Cyl(3, 3.3, 0.55, 18, 0, 0.28, 35, 0x9aa4ac);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(2.8, 18).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x5fb2dd }));
+  disc.position.set(0, 0.57, 35);
+  scene.add(disc);
+  fountainCone.position.set(0, 1.5, 35);
+  scene.add(fountainCone);
+}
+/* ghat water ripple — two translucent stripe planes scrolling against each other */
+const rippleTexA = canvasTexture(128, 128, (g, w, h) => {
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = 'rgba(255,255,255,0.55)';
+  for (let y = 6; y < h; y += 22) g.fillRect(0, y, w, 3);
+});
+rippleTexA.wrapS = rippleTexA.wrapT = THREE.RepeatWrapping; rippleTexA.repeat.set(6, 2);
+const rippleTexB = rippleTexA.clone(); rippleTexB.needsUpdate = true; rippleTexB.repeat.set(9, 3);
+const rippleA = new THREE.Mesh(new THREE.PlaneGeometry(300, 17).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ map: rippleTexA, transparent: true, opacity: 0.13, depthWrite: false }));
+rippleA.position.set(0, 0.07, 133); scene.add(rippleA);
+const rippleB = new THREE.Mesh(new THREE.PlaneGeometry(300, 15).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ map: rippleTexB, transparent: true, opacity: 0.10, depthWrite: false }));
+rippleB.position.set(0, 0.08, 145); scene.add(rippleB);
+/* two rocking boats on the river (the batched ones stay moored) */
+const P5_BOATS = [];
+for (const [bx, bz, bc, ry] of [[-46, 137, 0x7a4a2b, 0.4], [66, 141, 0x2b5d7a, -0.3]]) {
+  const boat = vcMesh([
+    { geo: BOX(3.1, 0.85, 9.6), color: bc, y: 0.45 },
+    { geo: BOX(2.5, 0.75, 3.8), color: 0xe8e0cc, y: 1.15, z: -1 },
+    { geo: BOX(0.18, 3.2, 0.18), color: 0x5d4630, y: 2.2, z: 1.4 },
+    { geo: BOX(2.2, 0.14, 2.2), color: 0xf3ead2, y: 3.1, z: -1 }
+  ]);
+  boat.position.set(bx, 0.12, bz);
+  boat.rotation.y = ry;
+  scene.add(boat);
+  P5_BOATS.push(boat);
+}
+/* +44 trees as a second instanced pair */
+{
+  const spots = [];
+  for (let i = 0; i < 500 && spots.length < 44; i++) {
+    const a = rand(0, Math.PI * 2), r = rand(19, 30);
+    const rc = ROAD_CENTERS[Math.floor(rand(0, ROAD_CENTERS.length)) % ROAD_CENTERS.length];
+    const cand = [
+      [Math.sin(a) * r, 35 + Math.cos(a) * 10], [rand(58, 100), rand(44, 52)], [rand(-104, -58), rand(44, 52)],
+      [rand(-30, 30), rand(112, 120)], [rand(-140, -110), rand(-30, 30)], [rand(108, 140), rand(30, 80)],
+      [rand(-52, 52), rand(-108, -100)],
+      [rc + (i % 2 ? 8.6 : -8.6), rand(-140, 108)], [rand(-140, 140), rc + (i % 2 ? -8.6 : 8.6)],
+      [rand(-148, 148), rand(-148, 122)]
+    ][i % 10];
+    if (onRoad(cand[0], cand[1], 1.6)) continue;
+    if (nearSpecial(cand[0], cand[1], 2)) continue;
+    if (dist2d(cand[0], cand[1], BASE_POS.x, BASE_POS.z) < 36) continue;
+    if (Math.abs(cand[0] - ARENA_C.x) < 20 && Math.abs(cand[1] - ARENA_C.z) < 12) continue;
+    if (spots.some(s => Math.abs(s[0] - cand[0]) < 3 && Math.abs(s[1] - cand[1]) < 3)) continue;
+    spots.push(cand);
+  }
+  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.24, 1.8, 6);
+  const folGeo = new THREE.IcosahedronGeometry(1.7, 0);
+  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6d4c33 }), spots.length);
+  const fols = new THREE.InstancedMesh(folGeo, new THREE.MeshLambertMaterial({ color: 0x55803d, flatShading: true }), spots.length);
+  spots.forEach(([x, z], i) => {
+    const s = rand(0.85, 1.35);
+    trunks.setMatrixAt(i, M4(x, 0.9, z, 1, s, 1));
+    fols.setMatrixAt(i, M4(x, 1.8 * s + 1.2, z, s, s * 1.15, s));
+    colliders.push({ minX: x - 0.35, maxX: x + 0.35, minZ: z - 0.35, maxZ: z + 0.35 });
+  });
+  trunks.frustumCulled = fols.frustumCulled = false;
+  scene.add(trunks); scene.add(fols);
+  P5C.trees = spots.length;
+}
+p5Solid.build(scene);
+p5Basic.build(scene);
+
+/* ---------------- TRAFFIC SIGNALS (decorative, cycling) ---------------- */
+const SIG_MATS = {
+  rOn: new THREE.MeshBasicMaterial({ color: 0xff3333 }), rOff: new THREE.MeshBasicMaterial({ color: 0x3d1010 }),
+  yOn: new THREE.MeshBasicMaterial({ color: 0xffc844 }), yOff: new THREE.MeshBasicMaterial({ color: 0x3d3410 }),
+  gOn: new THREE.MeshBasicMaterial({ color: 0x33dd66 }), gOff: new THREE.MeshBasicMaterial({ color: 0x10331a })
+};
+const P5_SIGNALS = [];
+for (const [sx, sz, off] of [[-43.5, -43.5, 0], [43.5, 43.5, 3.5]]) {
+  const grp = new THREE.Group();
+  grp.position.set(sx, 0, sz);
+  const post = new THREE.Mesh(mergeVC([
+    { geo: BOX(0.22, 4.4, 0.22), color: 0x2e3438, y: 2.2 },
+    { geo: BOX(0.55, 1.5, 0.35), color: 0x1c1f22, y: 4.6 }
+  ]), vcMat);
+  grp.add(post);
+  const mk = y => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), SIG_MATS.rOff); m.position.set(0, y, 0.2); grp.add(m); return m; };
+  P5_SIGNALS.push({ r: mk(5.05), y: mk(4.6), g: mk(4.15), off });
+  scene.add(grp);
+}
+
+/* ---------------- PHASE 5 VEHICLES + PEOPLE ---------------- */
+const P5_IDLE = [];   // decorative figures (soldiers, thana police) — ONE merged mesh each (perf)
+/* A standing figure merged into a single vertex-coloured mesh: 1 draw call
+   instead of a full articulated character (~13). Decorative posts only. */
+function makeStaticFigure(colorCss, opts = {}) {
+  const shirt = parseInt(colorCss.slice(1), 16);
+  const dark = new THREE.Color(shirt); dark.offsetHSL(0, 0, -0.12);
+  const pants = opts.pants || 0x3c4148;
+  const skin = opts.skin || 0xc68863;
+  const parts = [
+    { geo: BOX(0.17, 0.12, 0.27), color: 0x22252a, x: -0.11, y: 0.06, z: 0.03 },
+    { geo: BOX(0.17, 0.12, 0.27), color: 0x22252a, x: 0.11, y: 0.06, z: 0.03 },
+    { geo: BOX(0.19, 0.74, 0.22), color: pants, x: -0.11, y: 0.49 },
+    { geo: BOX(0.19, 0.74, 0.22), color: pants, x: 0.11, y: 0.49 },
+    { geo: BOX(0.56, 0.66, 0.3), color: shirt, y: 1.19 },
+    { geo: BOX(0.15, 0.58, 0.18), color: dark.getHex(), x: -0.36, y: 1.16 },
+    { geo: BOX(0.15, 0.58, 0.18), color: dark.getHex(), x: 0.36, y: 1.16 },
+    { geo: BOX(0.13, 0.14, 0.16), color: skin, x: -0.36, y: 0.82 },
+    { geo: BOX(0.13, 0.14, 0.16), color: skin, x: 0.36, y: 0.82 },
+    { geo: BOX(0.36, 0.4, 0.36), color: skin, y: 1.74 },
+    { geo: BOX(0.38, 0.12, 0.38), color: 0x1d1a16, y: 1.97 }
+  ];
+  if (opts.cap) {
+    parts.push({ geo: BOX(0.44, 0.11, 0.44), color: shirt, y: 1.99 });
+    parts.push({ geo: BOX(0.4, 0.05, 0.22), color: dark.getHex(), y: 1.94, z: 0.3 });
+  }
+  if (opts.prop === 'baton') parts.push({ geo: BOX(0.05, 0.52, 0.05), color: 0x4a3220, x: 0.45, y: 0.72, rz: 0.15 });
+  const m = new THREE.Mesh(mergeVC(parts), vcMat);
+  const grp = new THREE.Group();
+  grp.add(m);
+  return grp;
+}
+function idleChar(x, z, heading, colorCss, opts = {}) {
+  const grp = makeStaticFigure(colorCss, opts);
+  grp.position.set(x, 0, z);
+  grp.rotation.y = heading;
+  scene.add(grp);
+  P5_IDLE.push(grp);
+  return grp;
+}
+spawnVehicle('truck', 0x55613f, 110, -119, -Math.PI / 2, 'parked', { military: true });
+spawnVehicle('truck', 0x4c5636, 110, -131, -Math.PI / 2, 'parked', { military: true });
+const P5_TANK = spawnVehicle('tank', 0x4c5636, 118, -128, -Math.PI / 2, 'parked', { military: true });
+const P5_HELI = spawnVehicle('heli', 0xb03a2e, 134, -112, Math.PI, 'parked', { military: true });
+const heliShadow = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 6.4),
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false }));
+heliShadow.rotation.x = -Math.PI / 2;
+heliShadow.position.set(134, 0.05, -112);
+scene.add(heliShadow);
+idleChar(105.8, -124.3, -Math.PI / 2, '#4a5d23', { cap: true, seed: 'soldier1' });
+idleChar(105.8, -127.7, -Math.PI / 2, '#4a5d23', { cap: true, seed: 'soldier2' });
+idleChar(142.5, -134.5, Math.PI, '#4a5d23', { cap: true, seed: 'soldier3' });
+idleChar(123, -109, 0.6, '#4a5d23', { cap: true, seed: 'soldier4' });
+idleChar(20, -14.2, Math.PI, '#20509e', { cap: true, prop: 'baton', seed: 'cop1' });
+idleChar(32, -14.2, Math.PI, '#20509e', { cap: true, prop: 'baton', seed: 'cop2' });
+
+/* ---------------- EXPLOSIONS + VEHICLE DAMAGE ---------------- */
+const boomRings = [];
+for (let i = 0; i < 3; i++) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 36).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xffb74d, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+  m.visible = false;
+  scene.add(m);
+  boomRings.push({ mesh: m, t: 1, r: 5 });
+}
+function explodeAt(x, y, z, r, vehDmg, robotDmg) {
+  burstSparks(x, Math.max(0.6, y), z, 26);
+  const ring = boomRings.find(b => b.t >= 1) || boomRings[0];
+  ring.t = 0; ring.r = r;
+  ring.mesh.position.set(x, 0.18, z);
+  ring.mesh.visible = true;
+  AudioSys.boom();
+  P4.shake = Math.max(P4.shake, 0.3);
+  for (const m of gangMembers) {
+    if (m.dead || m.state === 'dazed' || m.state === 'flee') continue;
+    if (dist2d(x, z, m.x, m.z) <= r) dazeMember(m);
+  }
+  for (const zb of ZA.zombies.slice()) {
+    if (zb.state === 'walk' && dist2d(x, z, zb.x, zb.z) <= r) hitZombie(zb, 99);
+  }
+  for (const v of vehicles) {
+    if (v === player.vehicle || v.mode === 'wrecked' || v.mode === 'dead') continue;
+    if (v.mode === 'police' && !v.active) continue;
+    if (dist2d(x, z, v.x, v.z) <= r + v.radius) damageVehicleP5(v, vehDmg);
+  }
+  if (RB.state !== 'dead' && dist2d(x, z, RB.x, RB.z) <= r + 2.2) p5HitRobot(robotDmg, 'explosive');
+  if (player.mode === 'foot' && dist2d(x, z, player.x, player.z) <= r * 0.6) hurtPlayer(7);
+}
+function wreckVehicle(v) {
+  v.mode = 'wrecked'; v.speed = 0; v.wreckT = 45; v.smokeT = 0;
+  v.mesh.rotation.z = 0.07;
+  burstSparks(v.x, 0.9, v.z, 18);
+  AudioSys.crash(0.7);
+}
+function damageVehicleP5(v, dmg) {
+  if (!v || v.mode === 'wrecked' || v.mode === 'dead') return;
+  if (v === M.rival) { damageRival(v, dmg); return; }   // mission rival cars use the mission HP path
+  v.hp -= dmg;
+  burstSparks(v.x, 0.9, v.z, 7);
+  if (v.hp <= 0) {
+    if (v.mode === 'police') { v.hp = 15; return; }      // police cars smoke but keep coming
+    if (v.mode === 'traffic' || v.mode === 'parked') wreckVehicle(v);
+    else v.hp = 1;
+  }
+}
+/* fleeing drivers from crushed traffic cars */
+const P5_FLEE = [];
+function spawnFleeDriver(x, z) {
+  const grp = makeCharacter({ colorCss: pick(PED_COLORS), seed: 'flee|' + Math.random().toString(36).slice(2), kind: 'npcM' });
+  grp.position.set(x, 0, z);
+  scene.add(grp);
+  showBubble(grp.userData.bubble, 'বাঁচাও! ট্যাংক!', 2000);
+  const fp = focusPos();
+  P5_FLEE.push({ grp, x, z, heading: Math.atan2(x - fp.x, z - fp.z), t: 6 });
+}
+function p5CrushTraffic(o, ux, uz) {
+  o.x -= ux * 2.4; o.z -= uz * 2.4;
+  o.mesh.position.set(o.x, 0, o.z);
+  o.mesh.rotation.y += 0.8;
+  wreckVehicle(o);
+  spawnFleeDriver(o.x + rand(-1, 1), o.z + rand(-1, 1));
+  let policeNear = false;
+  for (const p of policeCars) if (p.active && dist2d(o.x, o.z, p.x, p.z) < 25) policeNear = true;
+  if (policeNear) { addWantedQuiet(1); toast('🚔 পুলিশ ট্যাংকের তাণ্ডব দেখে ফেলেছে!'); }
+}
+
+/* ---------------- WEAPONS (stylised shooting) ---------------- */
+function refreshAmmoUI() {
+  $('ammoP').textContent = toBn(G.ammoPistol);
+  $('ammoR').textContent = toBn(G.ammoRocket);
+}
+function setWeapon(w) {
+  if (w === 'pistol' && !G.pistolOwned) { toast('🔫 আগে অস্ত্রের দোকান থেকে পিস্তল কেনো!'); return false; }
+  if (w === 'rocket' && !G.rocketOwned) { toast('🚀 আগে অস্ত্রের দোকান থেকে লঞ্চার কেনো!'); return false; }
+  G.weapon = w;
+  AudioSys.tone(700, 0.06, 'square', 0.08);
+  saveGame();
+  return true;
+}
+function boardHit(b) {
+  if (b.hit) return;
+  b.hit = true;
+  b.grp.rotation.x = -1.15;
+  P5.rangeHits++;
+  AudioSys.chime();
+  burstSparks(b.x, 1.85, b.z, 6);
+  toast(`🎯 বোর্ড পড়েছে! ${toBn(P5.rangeHits)}/৫`);
+}
+function p5ShootMember(m, dmg) {
+  m.hp -= dmg;
+  const d = Math.max(0.4, dist2d(player.x, player.z, m.x, m.z));
+  m.x += (m.x - player.x) / d * 1.0;
+  m.z += (m.z - player.z) / d * 1.0;
+  collideCircle(m, 0.4);
+  burstSparks(m.x, 1.2, m.z, 6);
+  if (m.hp <= 0) dazeMember(m);
+  else { m.state = 'stagger'; m.staggerT = 0.35; showBubble(m.grp.userData.bubble, 'আউ! গুলি!', 1100); }
+  if (m.gang === 'rival') aggroTurf(m.turf);
+}
+const shellPool = [], rocketPool = [];
+for (let i = 0; i < 4; i++) {
+  const s = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), new THREE.MeshBasicMaterial({ color: 0x22262a }));
+  s.visible = false; scene.add(s);
+  shellPool.push(s);
+}
+for (let i = 0; i < 3; i++) {
+  const r = vcMesh([
+    { geo: new THREE.CylinderGeometry(0.09, 0.09, 0.85, 8).rotateX(Math.PI / 2), color: 0x707880 },
+    { geo: new THREE.ConeGeometry(0.13, 0.34, 8).rotateX(Math.PI / 2), color: 0xe53935, z: 0.58 },
+    { geo: BOX(0.3, 0.05, 0.22), color: 0x596066, z: -0.35 },
+    { geo: BOX(0.05, 0.3, 0.22), color: 0x596066, z: -0.35 }
+  ]);
+  r.visible = false; scene.add(r);
+  rocketPool.push(r);
+}
+const P5_PROJ = [];   // {mesh, vx, vy, vz, life, kind}
+function tryShoot() {
+  if (!G.started || G.over || player.mode !== 'foot') return false;
+  const w = G.weapon;
+  if (w === 'fist' || P5.fireCd > 0) return false;
+  if (w === 'pistol') {
+    if (G.ammoPistol <= 0) { toast('🔫 গুলি শেষ! অস্ত্রের দোকান থেকে কেনো'); AudioSys.tone(1200, 0.05, 'square', 0.07); P5.fireCd = 0.3; return false; }
+    G.ammoPistol--; P5.fireCd = 0.34;
+  } else {
+    if (G.ammoRocket <= 0) { toast('🚀 রকেট শেষ! অস্ত্রের দোকান থেকে কেনো'); AudioSys.tone(1200, 0.05, 'square', 0.07); P5.fireCd = 0.3; return false; }
+    G.ammoRocket--; P5.fireCd = 1.1;
+  }
+  AudioSys.bang(w === 'rocket');
+  const range = w === 'pistol' ? 30 : 42;
+  const fx = Math.sin(player.heading), fz = Math.cos(player.heading);
+  let best = null, bd = 1e9;
+  const consider = (x, z, obj, kind) => {
+    const dx = x - player.x, dz = z - player.z;
+    const d = Math.hypot(dx, dz);
+    if (d > range || d < 0.4) return;
+    if ((dx * fx + dz * fz) / d < 0.05) return;
+    if (d < bd) { bd = d; best = { x, z, obj, kind }; }
+  };
+  for (const m of gangMembers) if (!m.dead && m.state !== 'dazed' && m.state !== 'flee') consider(m.x, m.z, m, 'member');
+  for (const zb of ZA.zombies) if (zb.state === 'walk') consider(zb.x, zb.z, zb, 'zombie');
+  if (RB.state !== 'dead') consider(RB.x, RB.z, RB, 'robot');
+  if (M.active && M.active.def.type === 'range') for (const b of P5_BOARDS) if (!b.hit) consider(b.x, b.z, b, 'board');
+  for (const v of vehicles) {
+    if (v.mode !== 'traffic' && v.mode !== 'parked') continue;
+    consider(v.x, v.z, v, 'vehicle');
+  }
+  if (best) {
+    player.heading = Math.atan2(best.x - player.x, best.z - player.z);
+    if (player.avatar) player.avatar.rotation.y = player.heading;
+  }
+  const ax = best ? best.x : player.x + fx * 14, az = best ? best.z : player.z + fz * 14;
+  burstSparks(player.x + fx * 0.8, 1.3, player.z + fz * 0.8, 3);
+  if (w === 'pistol') {
+    if (!best) burstSparks(ax, 1.2, az, 3);
+    else if (best.kind === 'member') p5ShootMember(best.obj, 2);
+    else if (best.kind === 'zombie') hitZombie(best.obj, 2);
+    else if (best.kind === 'robot') p5HitRobot(0, 'pistol');
+    else if (best.kind === 'board') boardHit(best.obj);
+    else if (best.kind === 'vehicle') damageVehicleP5(best.obj, 10);
+  } else {
+    const mesh = rocketPool.find(r => !r.visible) || rocketPool[0];
+    mesh.visible = true;
+    mesh.position.set(player.x + fx * 0.7, 1.35, player.z + fz * 0.7);
+    const dx = ax - player.x, dz = az - player.z, dl = Math.hypot(dx, dz) || 1;
+    mesh.rotation.y = Math.atan2(dx, dz);
+    P5_PROJ.push({ mesh, vx: dx / dl * 40, vy: 0.5, vz: dz / dl * 40, life: 1.3, kind: 'rocket' });
+  }
+  if (!ZA.active && witnessedBy(player.x, player.z, 30)) addWantedQuiet(w === 'rocket' ? 2 : 1);
+  refreshAmmoUI();
+  saveGame();
+  return true;
+}
+
+/* ---------------- TANK CANNON ---------------- */
+function fireCannon() {
+  const v = player.vehicle;
+  if (!G.started || G.over || player.mode !== 'drive' || !v || v.type !== 'tank' || P5.cannonCd > 0) return false;
+  P5.cannonCd = 1.2;
+  const aim = camYaw + Math.PI;
+  const dx = Math.sin(aim), dz = Math.cos(aim);
+  const mesh = shellPool.find(s => !s.visible) || shellPool[0];
+  mesh.visible = true;
+  mesh.position.set(v.x + dx * 3.8, 2.0, v.z + dz * 3.8);
+  P5_PROJ.push({ mesh, vx: dx * 31, vy: 5.2, vz: dz * 31, life: 4, kind: 'cannon' });
+  AudioSys.boom();
+  P4.shake = Math.max(P4.shake, 0.28);
+  burstSparks(v.x + dx * 3.8, 2.0, v.z + dz * 3.8, 8);
+  if (witnessedBy(v.x, v.z, 30)) { addWantedQuiet(2); toast('🚔 কামানের গোলা পুলিশ দেখে ফেলেছে!'); }
+  return true;
+}
+function updateProjectiles(dt) {
+  for (let i = P5_PROJ.length - 1; i >= 0; i--) {
+    const p = P5_PROJ[i];
+    p.life -= dt;
+    p.vy -= (p.kind === 'cannon' ? 9.5 : 1.2) * dt;
+    p.mesh.position.x += p.vx * dt;
+    p.mesh.position.y += p.vy * dt;
+    p.mesh.position.z += p.vz * dt;
+    const px = p.mesh.position.x, py = p.mesh.position.y, pz = p.mesh.position.z;
+    let boom = p.life <= 0 || py <= groundHeightAt(px, pz) + 0.12;
+    if (!boom && p.kind === 'rocket') {
+      for (const v of vehicles) {
+        if (v === player.vehicle || v.mode === 'wrecked' || v.mode === 'dead') continue;
+        if (v.mode === 'police' && !v.active) continue;
+        if (dist2d(px, pz, v.x, v.z) < 2.5) { boom = true; break; }
+      }
+      if (!boom) for (const m of gangMembers) if (!m.dead && m.state !== 'dazed' && dist2d(px, pz, m.x, m.z) < 2.2) { boom = true; break; }
+      if (!boom) for (const zb of ZA.zombies) if (zb.state === 'walk' && dist2d(px, pz, zb.x, zb.z) < 2.2) { boom = true; break; }
+    }
+    if (!boom && RB.state !== 'dead' && dist2d(px, pz, RB.x, RB.z) < 3.1) boom = true;
+    if (boom) {
+      p.mesh.visible = false;
+      P5_PROJ.splice(i, 1);
+      if (p.kind === 'cannon') explodeAt(px, Math.max(0.4, py), pz, 6, 85, 50);
+      else explodeAt(px, Math.max(0.4, py), pz, 5, 70, 25);
+    }
+  }
+}
+
+/* ---------------- HELICOPTER FLIGHT (dead-simple arcade model) ---------------- */
+function updateHeli(dt, now) {
+  const v = player.vehicle;
+  if (!v) return;
+  const gas = gasHeld || keys.KeyW || keys.ArrowUp;
+  const brake = brakeHeld || keys.KeyS || keys.ArrowDown;
+  v.spin = Math.min(1, (v.spin || 0) + dt * 0.9);
+  if (v.rotor) v.rotor.rotation.y += dt * (3 + v.spin * 42);
+  if (v.blur) v.blur.material.opacity = v.spin > 0.55 ? (v.spin - 0.55) * 0.8 : 0;
+  const gh = groundHeightAt(v.x, v.z);
+  v.groundH = gh;
+  if (gas) v.vy = Math.min(v.vy + 15 * dt, 7.5);
+  else if (brake) v.vy = Math.max(v.vy - 15 * dt, -6.5);
+  else v.vy *= Math.max(0, 1 - 3.2 * dt);
+  v.alt += v.vy * dt;
+  if (v.alt <= gh) {
+    if (v.vy < -3.6) {   // hard landing
+      v.hp = Math.max(5, v.hp - 14);
+      P4.shake = Math.max(P4.shake, 0.35);
+      AudioSys.crash(0.6);
+      toast('💥 জোরে নামলে! হেলিকপ্টারের ক্ষতি হয়েছে');
+    }
+    v.alt = gh; v.vy = 0; v.landed = true;
+  } else v.landed = false;
+  v.alt = Math.min(v.alt, 60);
+  // horizontal: joystick / arrows steer camera-relative, A/D yaw
+  let ix = joy.x, iy = joy.y;
+  if (keys.ArrowLeft) ix -= 1;
+  if (keys.ArrowRight) ix += 1;
+  if (keys.ArrowUp) iy -= 0;   // arrows up/down are rise/descend on desktop
+  if (keys.ArrowDown) iy += 0;
+  if (keys.KeyA) v.heading -= 1.5 * dt;
+  if (keys.KeyD) v.heading += 1.5 * dt;
+  const mag = Math.hypot(ix, iy);
+  let targetSpeed = 0;
+  if (mag > 0.15) {
+    const s = Math.sin(camYaw), c = Math.cos(camYaw);
+    const fx = -s, fz = -c, rx = -fz, rz = fx;
+    let mx = fx * -iy + rx * ix, mz = fz * -iy + rz * ix;
+    const ml = Math.hypot(mx, mz) || 1;
+    mx /= ml; mz /= ml;
+    v.heading = lerpAngle(v.heading, Math.atan2(mx, mz), Math.min(1, dt * 2.1));
+    targetSpeed = 23 * Math.min(1, mag);
+  }
+  const accel = targetSpeed > (v.hSpeed || 0) ? 9 : 6;
+  v.hSpeed = (v.hSpeed || 0) + clamp(targetSpeed - (v.hSpeed || 0), -accel * dt, accel * dt);
+  const ox = v.x, oz = v.z;
+  v.x += Math.sin(v.heading) * v.hSpeed * dt;
+  v.z += Math.cos(v.heading) * v.hSpeed * dt;
+  v.x = clamp(v.x, -WORLD_HALF, WORLD_HALF);
+  v.z = clamp(v.z, -WORLD_HALF, WORLD_HALF);
+  // buildings taller than the skids are solid — bounce off with a crunch
+  if (v.alt > gh + 0.05 || !v.landed) {
+    for (const r of ROOFS) {
+      if (r.h <= v.alt + 1.1) continue;
+      if (v.x > r.minX - 1.7 && v.x < r.maxX + 1.7 && v.z > r.minZ - 1.7 && v.z < r.maxZ + 1.7) {
+        const pl = v.x - (r.minX - 1.7), pr = (r.maxX + 1.7) - v.x;
+        const pb = v.z - (r.minZ - 1.7), pf = (r.maxZ + 1.7) - v.z;
+        const m = Math.min(pl, pr, pb, pf);
+        if (m === pl) v.x = r.minX - 1.7; else if (m === pr) v.x = r.maxX + 1.7;
+        else if (m === pb) v.z = r.minZ - 1.7; else v.z = r.maxZ + 1.7;
+        if (Math.abs(v.hSpeed) > 8) {
+          v.hp = Math.max(5, v.hp - 10);
+          P4.shake = Math.max(P4.shake, 0.4);
+          AudioSys.crash(0.7);
+          toast('💥 বিল্ডিংয়ে ধাক্কা! সাবধানে ওড়ো');
+        }
+        v.hSpeed *= -0.3;
+        break;
+      }
+    }
+  }
+  v.speed = v.hSpeed;
+  v.mesh.position.set(v.x, v.alt, v.z);
+  v.mesh.rotation.y = v.heading;
+  v.mesh.rotation.x = clamp(v.hSpeed * 0.011, 0, 0.28);
+  v.mesh.rotation.z = clamp(-(v.hSpeed) * 0.002, -0.1, 0.1);
+  heliShadow.position.set(v.x, gh + 0.05, v.z);
+  const shS = clamp(1.15 - v.alt / 55, 0.35, 1.1);
+  heliShadow.scale.set(shS, shS, 1);
+  heliShadow.material.opacity = 0.22 * shS;
+  AudioSys.engineSet(clamp(0.35 + v.spin * 0.5 + Math.abs(v.vy) * 0.03, 0, 1), gas ? 1 : 0);
+  $('enterBtn').classList.add('show');
+  void ox; void oz;
+}
+
+/* ---------------- ZOMBIE ARENA ---------------- */
+const zombieSkinMat = new THREE.MeshLambertMaterial({ color: 0x7fae56, flatShading: true });
+const ZA = { active: false, wave: 0, zombies: [], spawnQueue: 0, spawnT: 0, state: 'idle', betweenT: 0, packGrp: null, packX: 0, packZ: 0 };
+{
+  ZA.packGrp = vcMesh([
+    { geo: BOX(0.62, 0.34, 0.62), color: 0xf5f5f0, y: 0.17 },
+    { geo: BOX(0.4, 0.36, 0.13), color: 0xe53935, y: 0.18 },
+    { geo: BOX(0.13, 0.36, 0.4), color: 0xe53935, y: 0.18 }
+  ]);
+  ZA.packGrp.visible = false;
+  scene.add(ZA.packGrp);
+}
+const ZOMBIE_SPOTS = [[-74, 117], [-50, 117], [-74, 108], [-50, 108], [-62, 119], [-70, 113], [-54, 113]];
+function arenaDamage(n) {
+  const f = $('dmgFlash');
+  f.style.transition = 'none'; f.style.opacity = '0.9';
+  requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transition = 'opacity .5s'; f.style.opacity = '0'; }));
+  AudioSys.thud();
+  G.health -= n;
+  G.lastDamageAt = perfNow / 1000;
+  updateHealth();
+  if (G.health <= 0) endArena('dragged');
+}
+function spawnZombie() {
+  const [sx, sz] = pick(ZOMBIE_SPOTS);
+  const grp = makeCharacter({ colorCss: pick(['#5a7a3a', '#6b8f3e', '#4a6b35', '#77683a']), seed: 'zom|' + Math.random().toString(36).slice(2), kind: 'npcM' });
+  grp.traverse(o => { if (o.isMesh && skinMats.includes(o.material)) o.material = zombieSkinMat; });
+  const x = sx + rand(-1.5, 1.5), z = sz + rand(-1.5, 1.5);
+  grp.position.set(x, 0, z);
+  scene.add(grp);
+  const zb = { grp, x, z, hp: 3, state: 'walk', hitCd: rand(0.2, 0.7), fallT: 0, speed: rand(1.5, 2.3), wob: rand(0, 6.28), heading: rand(0, 6.28) };
+  ZA.zombies.push(zb);
+  return zb;
+}
+function hitZombie(zb, dmg) {
+  if (!zb || zb.state !== 'walk') return;
+  zb.hp -= dmg;
+  const d = Math.max(0.4, dist2d(player.x, player.z, zb.x, zb.z));
+  zb.x += (zb.x - player.x) / d * 0.9;
+  zb.z += (zb.z - player.z) / d * 0.9;
+  burstSparks(zb.x, 1.1, zb.z, 5);
+  AudioSys.thud();
+  if (zb.hp <= 0) { zb.state = 'falling'; zb.fallT = 1.1; AudioSys.groan(); }
+}
+function p5PunchZombie(inArc) {
+  if (!ZA.active) return false;
+  for (const zb of ZA.zombies) {
+    if (zb.state !== 'walk') continue;
+    if (inArc(zb.x, zb.z)) { hitZombie(zb, G.batOwned ? 2 : 1); return true; }
+  }
+  return false;
+}
+function startWave(n) {
+  ZA.wave = n;
+  ZA.spawnQueue = 4 + 2 * n;
+  ZA.spawnT = 0;
+  ZA.state = 'wave';
+  bigMsg(`🧟 ওয়েভ ${toBn(n)}!`);
+  AudioSys.groan();
+  if (n > G.bestWave) { G.bestWave = n; redrawArenaLabel(); saveGame(); }
+  if (M.active && M.active.def.id === 'zom1' && n >= 3) {
+    toast('🧟 ওয়েভ ৩-এ পৌঁছেছ — মিশন সফল!');
+    completeMission();
+  }
+}
+function enterArena() {
+  if (!G.started || G.over || player.mode !== 'foot' || ZA.active) return false;
+  if (G.wanted > 0) { toast('🚔 পুলিশ পেছনে আছে — এরিনায় ঢোকা যাবে না!'); return false; }
+  if (CAP.active || RT.active) { toast('⚔️ এলাকার লড়াই চলছে — আগে ওটা শেষ করো!'); return false; }
+  if (M.active && M.active.def.id !== 'zom1') { toast('🎯 আগে চলমান মিশনটা শেষ করো!'); return false; }
+  if (G.money < 200) { toast('🧟 এরিনায় ঢুকতে ৳২০০ লাগবে!'); return false; }
+  G.money -= 200; updateMoney();
+  ZA.active = true; ZA.wave = 0; ZA.state = 'between'; ZA.betweenT = 1.4;
+  player.x = ARENA_C.x; player.z = ARENA_C.z - 5;
+  player.heading = 0;
+  if (player.avatar) { player.avatar.position.set(player.x, 0, player.z); player.avatar.rotation.y = 0; }
+  camYaw = Math.PI;
+  colliders.push(ARENA.gateCol);
+  bigMsg('🧟 জম্বি এরিনা!');
+  toast('ওয়েভ আসছে — তৈরি থাকো! বের হতে গেটের বাটন চাপো');
+  AudioSys.groan();
+  saveGame();
+  return true;
+}
+function cleanupArena() {
+  for (const zb of ZA.zombies) scene.remove(zb.grp);
+  ZA.zombies = [];
+  ZA.spawnQueue = 0;
+  ZA.packGrp.visible = false;
+  const gi = colliders.indexOf(ARENA.gateCol);
+  if (gi >= 0) colliders.splice(gi, 1);
+  ZA.active = false; ZA.state = 'idle';
+}
+function endArena(reason) {
+  if (!ZA.active) return;
+  const waveReached = ZA.wave;
+  cleanupArena();
+  if (reason === 'dragged') {
+    G.money = Math.max(0, G.money - 100); updateMoney();
+    G.health = 40; updateHealth();
+    player.x = ARENA_C.x; player.z = ARENA_C.z - 11.5;
+    if (player.avatar) player.avatar.position.set(player.x, 0, player.z);
+    bigMsg('🚑 টেনে বের করা হয়েছে!');
+    toast('এরিনার লোকেরা তোমাকে বের করে এনেছে — চিকিৎসা ফি ৳১০০');
+  } else {
+    player.x = ARENA_C.x; player.z = ARENA_C.z - 11.5;
+    if (player.avatar) player.avatar.position.set(player.x, 0, player.z);
+    toast(`🧟 এরিনা থেকে বের হলে — ওয়েভ ${toBn(waveReached)} পর্যন্ত গিয়েছিলে!`);
+  }
+  saveGame();
+}
+function updateArena(dt, now) {
+  if (!ZA.active) return;
+  if (G.over) { cleanupArena(); return; }
+  if (ZA.state === 'between') {
+    ZA.betweenT -= dt;
+    if (ZA.betweenT <= 0) startWave(ZA.wave + 1);
+  } else if (ZA.state === 'wave') {
+    if (ZA.spawnQueue > 0) {
+      ZA.spawnT -= dt;
+      const alive = ZA.zombies.filter(z => z.state === 'walk').length;
+      if (ZA.spawnT <= 0 && alive < 10) { spawnZombie(); ZA.spawnQueue--; ZA.spawnT = 0.7; }
+    } else if (ZA.zombies.every(z => z.state === 'gone')) {
+      const bonus = 100 * ZA.wave;
+      G.money += bonus; updateMoney();
+      toast(`✅ ওয়েভ ${toBn(ZA.wave)} শেষ! বোনাস +৳${toBn(bonus)}`);
+      AudioSys.success();
+      ZA.packX = ARENA_C.x + rand(-11, 11); ZA.packZ = ARENA_C.z + rand(-4.5, 4.5);
+      ZA.packGrp.position.set(ZA.packX, 0, ZA.packZ);
+      ZA.packGrp.visible = true;
+      ZA.state = 'between'; ZA.betweenT = 4;
+      saveGame();
+    }
+  }
+  // health pack pickup
+  if (ZA.packGrp.visible && player.mode === 'foot' && dist2d(player.x, player.z, ZA.packX, ZA.packZ) < 1.4) {
+    ZA.packGrp.visible = false;
+    G.health = Math.min(100, G.health + 30); updateHealth();
+    AudioSys.chime();
+    toast('❤️ হেলথ প্যাক! +৩০ স্বাস্থ্য');
+  }
+  for (let i = ZA.zombies.length - 1; i >= 0; i--) {
+    const zb = ZA.zombies[i];
+    const u = zb.grp.userData;
+    if (zb.state === 'falling') {
+      zb.fallT -= dt;
+      zb.grp.rotation.x = Math.max(-1.45, zb.grp.rotation.x - dt * 5);
+      if (zb.fallT <= 0) { scene.remove(zb.grp); zb.state = 'gone'; ZA.zombies.splice(i, 1); }
+      continue;
+    }
+    if (zb.state !== 'walk') continue;
+    if (zb.hitCd > 0) zb.hitCd -= dt;
+    const d = dist2d(zb.x, zb.z, player.x, player.z);
+    if (d > 0.9) {
+      const mx = (player.x - zb.x) / (d || 1), mz = (player.z - zb.z) / (d || 1);
+      zb.x += mx * zb.speed * dt;
+      zb.z += mz * zb.speed * dt;
+      zb.heading = lerpAngle(zb.heading, Math.atan2(mx, mz), Math.min(1, dt * 6));
+    } else if (zb.hitCd <= 0 && player.mode === 'foot') {
+      zb.hitCd = 0.95;
+      arenaDamage(4);
+      if (!ZA.active) return;   // dragged out mid-loop
+    }
+    zb.x = clamp(zb.x, ARENA_C.x - ARENA.hw + 1.2, ARENA_C.x + ARENA.hw - 1.2);
+    zb.z = clamp(zb.z, ARENA_C.z - ARENA.hd + 1.2, ARENA_C.z + ARENA.hd - 1.2);
+    collideCircle(zb, 0.4);
+    zb.grp.position.set(zb.x, 0, zb.z);
+    zb.grp.rotation.y = zb.heading;
+    zb.grp.rotation.z = Math.sin(now * 0.003 + zb.wob) * 0.055;
+    animateAvatar(zb.grp, 0.5, dt, now);
+    // shamble pose: both arms stretched forward, overriding the walk swing
+    if (u.armL) { u.armL.rotation.x = -1.32 + Math.sin(now * 0.004 + zb.wob) * 0.14; u.armR.rotation.x = -1.32 + Math.cos(now * 0.004 + zb.wob) * 0.14; }
+  }
+  // gentle separation so zombies don't stack into one blob
+  const zs = ZA.zombies;
+  for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++) {
+    const a = zs[i], b = zs[j];
+    if (a.state !== 'walk' || b.state !== 'walk') continue;
+    const d = dist2d(a.x, a.z, b.x, b.z);
+    if (d < 0.8 && d > 0.01) { const push = (0.8 - d) / 2; const ux = (a.x - b.x) / d, uz = (a.z - b.z) / d; a.x += ux * push; a.z += uz * push; b.x -= ux * push; b.z -= uz * push; }
+  }
+}
+
+/* ---------------- ROBOT BOSS (সেনানিবাস parade ground) ---------------- */
+const RB = { grp: null, x: 118, z: -116, heading: 0, hp: 500, maxHp: 500, state: 'dormant', respawnT: 0, shockT: 4, shock: null, contactCd: 0, hintShown: false, fakeV: null, barSprite: null, eyeMat: null, armL: null, armR: null, ring: null, fallT: 0 };
+{
+  const grp = new THREE.Group();
+  const body = vcMesh([
+    { geo: BOX(0.62, 1.15, 0.78), color: 0x596066, x: -0.58, y: 0.58 },          // legs
+    { geo: BOX(0.62, 1.15, 0.78), color: 0x596066, x: 0.58, y: 0.58 },
+    { geo: BOX(0.78, 0.3, 1.05), color: 0x3a3f44, x: -0.58, y: 0.15 },           // feet
+    { geo: BOX(0.78, 0.3, 1.05), color: 0x3a3f44, x: 0.58, y: 0.15 },
+    { geo: BOX(2.45, 1.5, 1.45), color: 0x707880, y: 1.95 },                     // torso
+    { geo: BOX(1.7, 0.9, 0.14), color: 0xd8a013, y: 2.05, z: 0.78 },             // chest plate
+    { geo: BOX(2.6, 0.35, 1.5), color: 0x596066, y: 2.85 },                      // shoulders
+    { geo: BOX(1.15, 0.85, 1.05), color: 0x646c74, y: 3.45 },                   // head
+    { geo: BOX(0.08, 0.7, 0.08), color: 0x3a3f44, x: 0.4, y: 4.2 },              // antenna
+    { geo: BOX(0.5, 0.28, 0.5), color: 0x596066, y: 1.1, z: 0 }                  // pelvis
+  ]);
+  grp.add(body);
+  RB.eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+  const eye = new THREE.Mesh(BOX(0.72, 0.15, 0.06), RB.eyeMat);
+  eye.position.set(0, 3.52, 0.55);
+  grp.add(eye);
+  const mkArm = side => {
+    const a = new THREE.Group();
+    a.position.set(1.5 * side, 2.8, 0);
+    const m = vcMesh([
+      { geo: BOX(0.52, 1.5, 0.52), color: 0x646c74, y: -0.75 },
+      { geo: BOX(0.72, 0.55, 0.72), color: 0x3a3f44, y: -1.7 }                  // fist
+    ]);
+    a.add(m);
+    grp.add(a);
+    return a;
+  };
+  RB.armL = mkArm(-1); RB.armR = mkArm(1);
+  grp.position.set(RB.x, 0, RB.z);
+  scene.add(grp);
+  RB.grp = grp;
+  RB.fakeV = { mesh: grp, hp: RB.hp, maxHp: RB.maxHp, hpBar: null };
+  makeHpBar(RB.fakeV);
+  for (const ch of grp.children) if (ch.isSprite) { ch.position.y = 4.6; RB.barSprite = ch; }
+  RB.ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xffa726, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+  RB.ring.position.set(RB.x, 0.16, RB.z);
+  RB.ring.visible = false;
+  scene.add(RB.ring);
+}
+function p5HitRobot(dmg, kind) {
+  if (RB.state === 'dead') return;
+  if (dmg <= 0) {
+    burstSparks(RB.x, 2.4, RB.z, 4);
+    AudioSys.clang();
+    if (!RB.hintShown) {
+      RB.hintShown = true;
+      toast('🤖 কোনো ক্ষতি হচ্ছে না! রকেট বা ট্যাংকের কামান লাগবে!');
+    }
+    return;
+  }
+  RB.hp -= dmg;
+  RB.fakeV.hp = Math.max(0, RB.hp);
+  drawHpBar(RB.fakeV);
+  burstSparks(RB.x, 2.2, RB.z, 10);
+  AudioSys.crash(0.5);
+  if (RB.state === 'dormant') RB.state = 'active';
+  if (RB.hp <= 0) defeatRobot();
+}
+function defeatRobot() {
+  RB.state = 'dead';
+  RB.respawnT = 600;
+  RB.fallT = 0.9;
+  RB.shock = null;
+  RB.ring.visible = false;
+  explodeAt(RB.x, 1.5, RB.z, 3, 0, 0);
+  G.money += 5000; updateMoney();
+  G.respect += 30; updateRespect();
+  G.robotTrophy = true;
+  bigMsg('🤖💥 রোবট ধ্বংস!');
+  toast('🏆 রোবট ধ্বংস! +৳৫,০০০ · সম্মান +৩০ · ট্রফি পেয়েছ!');
+  AudioSys.success();
+  if (M.active && M.active.def.type === 'robot') completeMission();
+  saveGame();
+}
+function updateRobot(dt, now) {
+  if (RB.contactCd > 0) RB.contactCd -= dt;
+  if (RB.state === 'dead') {
+    if (RB.fallT > 0) {
+      RB.fallT -= dt;
+      RB.grp.rotation.x = Math.max(-Math.PI / 2, RB.grp.rotation.x - dt * 2.2);
+      if (RB.fallT <= 0) RB.grp.position.y = -3.6;
+    }
+    RB.respawnT -= dt;
+    if (RB.respawnT <= 0) {
+      RB.hp = RB.maxHp; RB.fakeV.hp = RB.hp; drawHpBar(RB.fakeV);
+      RB.state = 'dormant'; RB.hintShown = false;
+      RB.grp.rotation.x = 0; RB.grp.position.y = 0;
+      RB.x = 118; RB.z = -116;
+      RB.grp.position.set(RB.x, 0, RB.z);
+    }
+    return;
+  }
+  const fp = focusPos();
+  const d = dist2d(RB.x, RB.z, fp.x, fp.z);
+  if (RB.state === 'dormant') {
+    if (d < 45) {
+      RB.state = 'active'; RB.hintShown = false;
+      toast('🤖 রোবট জেগে উঠেছে! শুধু রকেট/কামানেই ক্ষতি হয়!');
+      AudioSys.tone(140, 0.4, 'sawtooth', 0.12, 0, 90);
+    }
+  } else {
+    // stomp toward the player, but never leave the base grounds
+    const home = d > 60;
+    const tx = home ? 118 : fp.x, tz = home ? -116 : fp.z;
+    const td = dist2d(RB.x, RB.z, tx, tz);
+    if (td > 3) {
+      const mx = (tx - RB.x) / (td || 1), mz = (tz - RB.z) / (td || 1);
+      RB.x = clamp(RB.x + mx * 2.3 * dt, 106, 146);
+      RB.z = clamp(RB.z + mz * 2.3 * dt, -145, -107);
+      RB.heading = lerpAngle(RB.heading, Math.atan2(mx, mz), Math.min(1, dt * 4));
+      RB.grp.position.y = Math.abs(Math.sin(now * 0.006)) * 0.09;
+      if (RB.armL) { RB.armL.rotation.x = Math.sin(now * 0.006) * 0.45; RB.armR.rotation.x = -Math.sin(now * 0.006) * 0.45; }
+    } else if (home) RB.state = 'dormant';
+    // contact stomp
+    if (d < 3 && RB.contactCd <= 0) {
+      RB.contactCd = 1.3;
+      P4.shake = Math.max(P4.shake, 0.3);
+      if (player.mode === 'foot') hurtPlayer(12);
+      else if (player.vehicle && player.vehicle.type !== 'heli') {
+        player.vehicle.hp = Math.max(3, player.vehicle.hp - 10);
+        AudioSys.thud();
+      }
+    }
+    // push the player out of the robot's bulk on foot
+    if (player.mode === 'foot' && d < 2.4 && d > 0.01) {
+      player.x = RB.x + (player.x - RB.x) / d * 2.4;
+      player.z = RB.z + (player.z - RB.z) / d * 2.4;
+    }
+    // shockwave ring — jump to dodge
+    RB.shockT -= dt;
+    if (RB.shockT <= 0 && d < 15 && !RB.shock) {
+      RB.shockT = rand(5, 7);
+      RB.shock = { r: 0.6, hit: false };
+      RB.ring.visible = true;
+      RB.ring.position.set(RB.x, 0.16, RB.z);
+      AudioSys.tone(90, 0.5, 'sawtooth', 0.14, 0, 45);
+    }
+  }
+  if (RB.shock) {
+    const s = RB.shock;
+    s.r += 11 * dt;
+    RB.ring.scale.set(s.r, 1, s.r);
+    RB.ring.material.opacity = 0.65 * Math.max(0, 1 - s.r / 15);
+    if (!s.hit && d <= s.r + 0.4 && d >= s.r - 1.6) {
+      s.hit = true;
+      const dodged = player.mode === 'foot' && player.y > 0.45;
+      const flying = player.mode === 'drive' && player.vehicle && player.vehicle.type === 'heli' && player.vehicle.alt > 3;
+      if (!dodged && !flying) hurtPlayer(10);
+      else if (dodged) toast('😲 লাফিয়ে শকওয়েভ এড়ালে!');
+    }
+    if (s.r > 15) { RB.shock = null; RB.ring.visible = false; }
+  }
+  RB.grp.position.x = RB.x; RB.grp.position.z = RB.z;
+  RB.grp.rotation.y = RB.heading;
+  if (RB.barSprite) RB.barSprite.visible = RB.state !== 'dormant' || RB.hp < RB.maxHp;
+  if (RB.eyeMat) RB.eyeMat.color.setHex((now % 900) < 450 ? 0xff2222 : 0x881111);
+}
+
+/* ---------------- P5 FACADE (shops + missions + tests) ---------------- */
+const P5 = {
+  tank: P5_TANK, heli: P5_HELI, boards: P5_BOARDS, counts: P5C,
+  rangeHits: 0, fireCd: 0, cannonCd: 0,
+  tankPos() { return P5_TANK ? { x: P5_TANK.x, z: P5_TANK.z } : null; },
+  pickHeliRoof() {
+    let best = null, bd = 1e9;
+    for (const r of ROOFS) {
+      if (r.h < 9 || r.h > 26) continue;
+      const cx = (r.minX + r.maxX) / 2, cz = (r.minZ + r.maxZ) / 2;
+      const d = dist2d(cx, cz, 44, -44);
+      if (d < bd) { bd = d; best = r; }
+    }
+    if (!best) best = ROOFS[0] || { minX: -5, maxX: 5, minZ: -5, maxZ: 5, h: 10 };
+    return { x: (best.minX + best.maxX) / 2, z: (best.minZ + best.maxZ) / 2, h: best.h, minX: best.minX, maxX: best.maxX, minZ: best.minZ, maxZ: best.maxZ };
+  },
+  resetBoards() {
+    this.rangeHits = 0;
+    for (const b of P5_BOARDS) { b.hit = false; b.grp.rotation.x = 0; }
+  },
+  setWeapon, tryShoot, fireCannon, enterArena,
+  buyPistol() {
+    if (G.pistolOwned || G.money < 2500) return false;
+    G.money -= 2500; updateMoney();
+    G.pistolOwned = true; G.ammoPistol += 20;
+    setWeapon('pistol');
+    toast('🔫 পিস্তল কিনলে! (২০টা গুলি ফ্রি) — নিচের চিপে বদলাও');
+    AudioSys.chime();
+    refreshAmmoUI();
+    saveGame();
+    return true;
+  },
+  buyRocket() {
+    if (G.rocketOwned || G.money < 8000) return false;
+    G.money -= 8000; updateMoney();
+    G.rocketOwned = true; G.ammoRocket += 5;
+    setWeapon('rocket');
+    toast('🚀 রকেট লঞ্চার কিনলে! (৫টা রকেট ফ্রি)');
+    AudioSys.chime();
+    refreshAmmoUI();
+    saveGame();
+    return true;
+  },
+  buyAmmo(kind) {
+    if (kind === 'pistol') {
+      if (!G.pistolOwned || G.money < 100) return false;
+      G.money -= 100; G.ammoPistol += 10;
+      toast('🔫 পিস্তলের গুলি +১০');
+    } else {
+      if (!G.rocketOwned || G.money < 500) return false;
+      G.money -= 500; G.ammoRocket += 5;
+      toast('🚀 রকেট +৫');
+    }
+    updateMoney();
+    AudioSys.chime();
+    refreshAmmoUI();
+    saveGame();
+    return true;
+  },
+  state() {
+    return {
+      weapon: G.weapon, pistolOwned: G.pistolOwned, rocketOwned: G.rocketOwned,
+      ammoPistol: G.ammoPistol, ammoRocket: G.ammoRocket,
+      tank: P5_TANK ? { x: Math.round(P5_TANK.x), z: Math.round(P5_TANK.z), type: P5_TANK.type } : null,
+      heli: P5_HELI ? { x: Math.round(P5_HELI.x), z: Math.round(P5_HELI.z), alt: Math.round(P5_HELI.alt * 10) / 10, landed: P5_HELI.landed } : null,
+      arena: { active: ZA.active, wave: ZA.wave, alive: ZA.zombies.filter(z => z.state === 'walk').length, bestWave: G.bestWave },
+      robot: { state: RB.state, hp: Math.ceil(RB.hp), trophy: G.robotTrophy },
+      boards: P5_BOARDS.map(b => b.hit),
+      rangeHits: this.rangeHits,
+      counts: P5C,
+      drawCalls: renderer.info.render.calls
+    };
+  }
+};
+
+/* ---------------- PHASE 5 MAIN UPDATE ---------------- */
+let p5UiT = 0;
+function updatePhase5(dt, now) {
+  if (P5.fireCd > 0) P5.fireCd -= dt;
+  if (P5.cannonCd > 0) P5.cannonCd -= dt;
+  // tank turret tracks the camera aim
+  const pv = player.vehicle;
+  if (player.mode === 'drive' && pv && pv.type === 'tank' && pv.turret) {
+    pv.turret.rotation.y = lerpAngle(pv.turret.rotation.y, (camYaw + Math.PI) - pv.heading, Math.min(1, dt * 9));
+  }
+  updateProjectiles(dt);
+  for (const b of boomRings) {
+    if (b.t >= 1) { b.mesh.visible = false; continue; }
+    b.t += dt * 1.5;
+    const s = 0.5 + b.t * b.r;
+    b.mesh.scale.set(s, 1, s);
+    b.mesh.material.opacity = 0.55 * Math.max(0, 1 - b.t);
+  }
+  // wrecks smoke, then get towed away
+  for (let i = vehicles.length - 1; i >= 0; i--) {
+    const v = vehicles[i];
+    if (v.mode !== 'wrecked') continue;
+    v.wreckT -= dt;
+    v.smokeT -= dt;
+    if (v.smokeT <= 0) { v.smokeT = 1.4; burstSparks(v.x, 1.1, v.z, 3); }
+    if (v.wreckT <= 0) { scene.remove(v.mesh); vehicles.splice(i, 1); }
+  }
+  // fleeing drivers
+  for (let i = P5_FLEE.length - 1; i >= 0; i--) {
+    const f = P5_FLEE[i];
+    f.t -= dt;
+    f.x += Math.sin(f.heading) * 5.4 * dt;
+    f.z += Math.cos(f.heading) * 5.4 * dt;
+    collideCircle(f, 0.4);
+    f.grp.position.set(f.x, 0, f.z);
+    f.grp.rotation.y = f.heading;
+    animateAvatar(f.grp, 0.95, dt, now);
+    if (f.t <= 0) { scene.remove(f.grp); P5_FLEE.splice(i, 1); }
+  }
+  for (let i2 = 0; i2 < P5_IDLE.length; i2++) P5_IDLE[i2].position.y = Math.sin(now * 0.0016 + i2 * 1.7) * 0.02;   // breathing bob
+  // parked helicopter: rotor winds down when nobody is flying it
+  if (P5_HELI && pv !== P5_HELI) {
+    if (P5_HELI.spin > 0) {
+      P5_HELI.spin = Math.max(0, P5_HELI.spin - dt * 0.5);
+      if (P5_HELI.rotor) P5_HELI.rotor.rotation.y += dt * P5_HELI.spin * 42;
+      if (P5_HELI.blur) P5_HELI.blur.material.opacity = P5_HELI.spin > 0.55 ? (P5_HELI.spin - 0.55) * 0.8 : 0;
+    }
+    heliShadow.position.set(P5_HELI.x, P5_HELI.groundH + 0.05, P5_HELI.z);
+  }
+  updateArena(dt, now);
+  updateRobot(dt, now);
+  if (M.active && M.active.def.type === 'robot' && RB.state !== 'dead') M.active.target = { x: RB.x, z: RB.z };
+  // living-city detail animation
+  craneJib.rotation.y += dt * 0.055;
+  rippleTexA.offset.x = (now * 0.000012) % 1;
+  rippleTexA.offset.y = (now * 0.000004) % 1;
+  rippleTexB.offset.x = 1 - (now * 0.000009) % 1;
+  P5_BOATS.forEach((boat, i) => {
+    boat.rotation.z = Math.sin(now * 0.0008 + i * 2.1) * 0.05;
+    boat.position.y = 0.12 + Math.sin(now * 0.0011 + i * 1.7) * 0.07;
+  });
+  fountainCone.scale.y = 1 + Math.sin(now * 0.006) * 0.28;
+  fountainCone.rotation.y += dt * 1.6;
+  for (const s of P5_SIGNALS) {
+    const ph = ((now / 1000 + s.off) % 7);
+    s.r.material = ph >= 4.5 ? SIG_MATS.rOn : SIG_MATS.rOff;
+    s.y.material = (ph >= 3.5 && ph < 4.5) ? SIG_MATS.yOn : SIG_MATS.yOff;
+    s.g.material = ph < 3.5 ? SIG_MATS.gOn : SIG_MATS.gOff;
+  }
+  // HUD buttons (throttled)
+  p5UiT -= dt;
+  if (p5UiT <= 0) {
+    p5UiT = 0.15;
+    const inTank = player.mode === 'drive' && pv && pv.type === 'tank';
+    $('cannonBtn').classList.toggle('show', !!inTank && G.started && !G.over);
+    const gunEq = G.weapon !== 'fist';
+    $('weaponBar').classList.toggle('show', (G.pistolOwned || G.rocketOwned) && player.mode === 'foot' && G.started && !G.over);
+    $('fireBtn').classList.toggle('show', gunEq && player.mode === 'foot' && G.started && !G.over);
+    $('punchBtn').style.visibility = (gunEq && player.mode === 'foot') ? 'hidden' : '';
+    document.querySelectorAll('.wchip').forEach(ch => {
+      ch.classList.toggle('on', ch.dataset.w === G.weapon);
+      ch.disabled = (ch.dataset.w === 'pistol' && !G.pistolOwned) || (ch.dataset.w === 'rocket' && !G.rocketOwned);
+    });
+    refreshAmmoUI();
+    const ab = $('arenaBtn');
+    if (ZA.active) {
+      ab.textContent = '🚪 এরিনা থেকে বের হও';
+      ab.classList.toggle('show', G.started && !G.over);
+    } else {
+      ab.textContent = '🧟 এরিনায় ঢোকো · ৳২০০';
+      const near = player.mode === 'foot' && dist2d(player.x, player.z, ARENA_C.x, ARENA_C.z - 11.2) < 4.4;
+      ab.classList.toggle('show', near && G.started && !G.over);
+    }
+  }
+}
+$('fireBtn').addEventListener('pointerdown', e => { e.preventDefault(); tryShoot(); });
+$('cannonBtn').addEventListener('pointerdown', e => { e.preventDefault(); fireCannon(); });
+$('arenaBtn').addEventListener('click', () => { if (ZA.active) endArena('exit'); else enterArena(); });
+document.querySelectorAll('.wchip').forEach(ch => ch.addEventListener('click', () => setWeapon(ch.dataset.w)));
+window.addEventListener('keydown', e => {
+  if (!G.started || G.over) return;
+  if (e.code === 'KeyF') {
+    if (player.mode === 'drive' && player.vehicle && player.vehicle.type === 'tank') fireCannon();
+    else tryShoot();
+  } else if (e.code === 'KeyQ') {
+    const order = ['fist', 'pistol', 'rocket'];
+    let i = order.indexOf(G.weapon);
+    for (let k = 0; k < 3; k++) {
+      i = (i + 1) % 3;
+      if (order[i] === 'fist' || (order[i] === 'pistol' && G.pistolOwned) || (order[i] === 'rocket' && G.rocketOwned)) { setWeapon(order[i]); break; }
+    }
+  }
+});
+
 /* ---------------- START / MENU WIRING ---------------- */
 function startGame() {
   if (G.started) return;
@@ -4293,6 +6128,7 @@ function loop() {
     updateHideout(dt, now);
     updateShopProximity();
     updatePhase3(dt, now);
+    updatePhase5(dt, now);
     P4.update(dt, now);
     // health regen after 5 s calm
     if (G.health > 0 && G.health < 100 && now / 1000 - G.lastDamageAt > 5) {
@@ -4369,7 +6205,24 @@ window.__game = {
   nearestEnterable,
   collectCashAt(i) { if (cashBundles[i]) collectCash(cashBundles[i]); },
   damage,
-  P4, AudioSys,
+  P4, AudioSys, P5, ZA, RB, scene, renderer, camera, colliders,
+  /* Phase 5 hooks */
+  setWeapon, tryShoot, fireCannon, enterArena,
+  endArena: reason => endArena(reason || 'exit'),
+  arenaState: () => ({ active: ZA.active, wave: ZA.wave, state: ZA.state, zombies: ZA.zombies.map(z => ({ hp: z.hp, state: z.state, x: Math.round(z.x), z: Math.round(z.z) })) }),
+  spawnZombieNow: () => spawnZombie(),
+  hitZombieAt: (i, n) => { const z = ZA.zombies[i]; if (z) hitZombie(z, Number(n) || 1); return !!z; },
+  robotHit: (n, kind) => p5HitRobot(Number(n) || 0, kind || 'rocket'),
+  damageVehicleP5,
+  crushNearestTraffic() {
+    const fp = focusPos();
+    let best = null, bd = 1e9;
+    for (const v of vehicles) if (v.mode === 'traffic') { const d = dist2d(fp.x, fp.z, v.x, v.z); if (d < bd) { bd = d; best = v; } }
+    if (best) { p5CrushTraffic(best, 1, 0); return true; }
+    return false;
+  },
+  groundHeightAt,
+  boardsState: () => P5_BOARDS.map(b => b.hit),
   /* Phase 2 hooks */
   MISSIONS, OUTFITS, HIDEOUT_FRONT, GARAGE_FRONT, FOOD_FRONT, CLOTH_FRONT,
   missionState: () => M,
