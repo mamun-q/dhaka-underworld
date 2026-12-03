@@ -1,4 +1,4 @@
-# ঢাকা আন্ডারওয়ার্ল্ড (Dhaka Underworld) — Phase 3
+# ঢাকা আন্ডারওয়ার্ল্ড (Dhaka Underworld) — Phase 4 ✅ Feature-Complete
 
 Offline, single-player, GTA-style open-world gangster game set in a
 stylised Dhaka. One self-contained `index.html` + vendored Three.js
@@ -96,7 +96,8 @@ the rickshaw.
 
 - Three.js r160 vendored; static city geometry is batched/instanced
   (facades, roofs, tanks, tin houses, lamps, trees) for low draw calls
-  (~205 measured at spawn in headless SwiftShader).
+  (~307 at spawn by day, ~326 at night with headlights/pools/stars,
+  measured in headless SwiftShader).
 - Characters reuse the Dhaka World v4.3 detailed builder (canvas
   faces, hair, two-segment limbs); the player wears sunglasses.
 - All sound is WebAudio-synthesised (engine, siren, crashes, chimes,
@@ -152,6 +153,40 @@ the rickshaw.
   and finite-checked like everything else; the rent clock restarts
   on load.
 
+## Phase 4 — দিন-রাত, রেডিও, বৃষ্টি, ফাইনাল পলিশ
+
+- **🌗 Day/night cycle:** a full cycle is ~6 minutes (day → golden
+  sunset → night → dawn), mapped to a 24 h clock shown in the 🕐 pill
+  under the respect pill. Sky, fog and sun/hemi light lerp smoothly;
+  at night the painted facades swap to a lit-window variant, street
+  lamps glow with fake light pools on the road, one real PointLight
+  follows the player, vehicles switch on headlights (emissive lamps +
+  ground beams), and stars + a moon fade in. Pause menu has a
+  **সবসময় দিন** day-lock toggle (saved).
+- **📻 Radio (driving only):** the 📻 button cycles three fully
+  generative WebAudio stations + off — **ঢাকা FM** (cheerful
+  pentatonic synth loop), **ট্রাফিক খবর** (announcement beeps + a
+  joke traffic toast every ~45 s), **বৃষ্টি জ্যাজ** (slow chord
+  pads). Nothing pre-recorded, nothing copyrighted; the engine sound
+  ducks under the music and the master sound toggle still rules.
+- **🌧️ Weather:** every ~4–7 minutes a 60–90 s drizzle rolls in —
+  rain streaks around the camera, darker/glossier roads, filtered
+  rain noise, the odd distant thunder. Wet roads are slippery:
+  braking distance grows ~15% (toast warns you once).
+- **⏸ Pause + settings:** resume, sound on/off, quality
+  (অটো/উচ্চ/কম — কম forces pixelRatio 1.0 and disables rain
+  particles), day-lock, a stats line (মোট আয় · মিশন শেষ · এলাকা)
+  and **নতুন খেলা** with a two-step confirm. Settings persist in
+  the save (`p4` blob, sanitised like everything else).
+- **👑 Ending goal:** finish **all 12 missions** and own **all 4
+  turfs** → one-time coronation: banner **"👑 তুমি এখন ঢাকার
+  রাজা!"**, **+৳10,000** রাজ-বোনাস, and a gold crown on your name
+  tag from then on (saved; never fires twice). Free-roam continues.
+- **Balance/juice:** crash screen-shake scaled by impact, a 0.8 s
+  slow-mo beat before the busted/wasted overlays, police cars ~12%
+  faster at 5★, and +10% timer grace on the two tightest missions
+  (del3 95→105 s, chain1 240→264 s). Everything else unchanged.
+
 ## Phase scope
 
 - Phase 1: city, on-foot + driving, traffic, police/wanted, money/save.
@@ -159,4 +194,6 @@ the rickshaw.
   respect, garage/food/clothes shops, extended save.
 - Phase 3: melee combat, rival gangs + 4 turfs, capture/rent/retake,
   bat shop item, 4 new missions, extended save.
-- Later: day/night, polish → APK.
+- Phase 4: day/night cycle, generative radio, rain weather,
+  pause/settings, coronation ending, balance + juice.
+- **The game is feature-complete.** Next step (separate): APK wrap.

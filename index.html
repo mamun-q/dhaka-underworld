@@ -157,6 +157,12 @@
   .shopAct:active { transform:scale(.98); }
   .shopNote { font-size:13.5px; color:#5a6b5e; margin-bottom:10px; line-height:1.5; }
 
+  /* ---------- Phase 4: clock / radio / stats ---------- */
+  #clockPill { display:inline-block; margin-top:6px; background:rgba(8,20,32,.62); color:#ffe9a8;
+    border:2px solid rgba(255,255,255,.35); padding:4px 12px; border-radius:16px; font-size:14.5px; font-weight:800; }
+  #radioBtn { width:78px; height:78px; font-size:13px; background:rgba(90,60,140,.9); }
+  #statsLine { font-weight:700; color:#7a4a12; font-size:14.5px; margin-bottom:10px; line-height:1.55; }
+
   @media (orientation: landscape) and (max-height: 500px) {
     .card { padding:14px 18px; width:min(94vw,440px); }
     .card h1 { font-size:22px; }
@@ -181,6 +187,7 @@
     <div id="moneyPill">💰 ৳<span id="moneyVal">৫,০০০</span></div>
     <div id="healthWrap"><div id="healthBar"></div></div>
     <div id="respectPill">🤝 সম্মান <span id="respectVal">০</span></div>
+    <div><div id="clockPill">🕐 <span id="clockVal">০৮:৩০</span></div></div>
   </div>
   <div>
     <div id="stars"></div>
@@ -206,6 +213,7 @@
 <div id="capWrap"><div id="capLabel">⚔️ এলাকা দখল</div><div id="capBarWrap"><div id="capBar"></div></div></div>
 <div id="dmgFlash"></div>
 <div id="pedals">
+  <button id="radioBtn" class="pedal">📻 বন্ধ</button>
   <button id="brakeBtn" class="pedal">ব্রেক<br>⬇ রিভার্স</button>
   <button id="gasBtn" class="pedal">গ্যাস ⛽</button>
 </div>
@@ -248,7 +256,8 @@
 <!-- Menu overlay -->
 <div id="menuOverlay" class="overlay hidden">
   <div class="card">
-    <h1 style="font-size:23px;">মেনু</h1>
+    <h1 style="font-size:23px;">⏸ বিরতি ও সেটিংস</h1>
+    <p id="statsLine">📊 পরিসংখ্যান লোড হচ্ছে…</p>
     <div class="helptext">
       🚶 <b>হাঁটা:</b> বাম জয়স্টিক · "দৌড়" চেপে ধরে দৌড় · "লাফ" বাটনে লাফ<br>
       🚗 <b>ড্রাইভিং:</b> গাড়ির পাশে "🚗 ওঠো" · জয়স্টিকে স্টিয়ারিং · ডানে গ্যাস/ব্রেক<br>
@@ -256,6 +265,8 @@
       💰 <b>টাকা:</b> সবুজ টাকার বান্ডিল + পালানোর বোনাস
     </div>
     <button id="menuSoundBtn" class="ghostbtn">🔊 শব্দ চালু/বন্ধ</button>
+    <button id="setQualityBtn" class="ghostbtn">🎛️ গ্রাফিক্সের মান: অটো</button>
+    <button id="setDayBtn" class="ghostbtn">🌞 সবসময় দিন: বন্ধ</button>
     <button id="menuNewBtn" class="ghostbtn">🗑️ নতুন খেলা</button>
     <button id="menuClose" class="bigbtn" style="margin-top:10px;">খেলায় ফিরো</button>
   </div>
@@ -374,7 +385,7 @@ const AudioSys = {
     if (!this.engineOsc) return;
     const t = this.ctx.currentTime;
     this.engineOsc.frequency.setTargetAtTime(50 + speedNorm * 130 + throttle * 25, t, 0.06);
-    this.engineGain.gain.setTargetAtTime(this.on ? 0.05 + throttle * 0.05 : 0, t, 0.08);
+    this.engineGain.gain.setTargetAtTime(this.on ? (0.05 + throttle * 0.05) * (this.duck || 1) : 0, t, 0.08);
   },
   engineStop() {
     if (this.engineOsc) { try { this.engineOsc.stop(); } catch (e) {} this.engineOsc = null; this.engineGain = null; }
@@ -414,7 +425,8 @@ const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerH
 const hemi = new THREE.HemisphereLight(0xd8efff, 0x9a8668, 1.1); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff2cf, 1.5);
 sun.position.set(70, 110, 40); scene.add(sun);
-scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+const ambLight = new THREE.AmbientLight(0xffffff, 0.25);
+scene.add(ambLight);
 function onResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
@@ -472,21 +484,45 @@ const waterTex = canvasTexture(256, 256, (g, w, h) => {
     g.bezierCurveTo(Math.random() * w, y + 6, Math.random() * w, y - 6, Math.random() * w, y); g.stroke();
   }
 }, 10, 3);
-/* painted building facade: windows grid + colourful ground-floor shops */
-function facadeTexture(base, cols, rows, shopTexts) {
+/* seeded RNG — the day & night facade variants must share one layout */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/* painted building facade: windows grid + colourful ground-floor shops.
+   night=true draws the same layout after dark: lit windows glow warm. */
+function facadeTexture(base, cols, rows, shopTexts, seed = 7, night = false) {
+  const rng = mulberry32(seed);
   return canvasTexture(512, 1024, (g, w, h) => {
-    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    if (night) {
+      g.fillStyle = '#20242c'; g.fillRect(0, 0, w, h);
+      g.fillStyle = base; g.globalAlpha = 0.22; g.fillRect(0, 0, w, h); g.globalAlpha = 1;
+    } else { g.fillStyle = base; g.fillRect(0, 0, w, h); }
     const cw = w / cols, ch = h / rows;
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
       const wx = x * cw + cw * 0.2, wy = y * ch + ch * 0.18, ww = cw * 0.6, wh = ch * 0.6;
-      const grad = g.createLinearGradient(0, wy, 0, wy + wh);
-      grad.addColorStop(0, '#bfe0f2'); grad.addColorStop(0.5, '#7fb2d9'); grad.addColorStop(1, '#5d8fb8');
-      g.fillStyle = grad; g.fillRect(wx, wy, ww, wh);
-      g.strokeStyle = 'rgba(60,50,40,.55)'; g.lineWidth = 3; g.strokeRect(wx, wy, ww, wh);
-      if (Math.random() < 0.3) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(wx, wy + wh * 0.45, ww, 3); }
-      if (Math.random() < 0.22) { // AC unit under some windows
-        g.fillStyle = '#cfd4d6'; g.fillRect(wx + ww * 0.15, wy + wh + 3, ww * 0.7, ch * 0.2);
-        g.fillStyle = '#9aa2a6'; g.fillRect(wx + ww * 0.2, wy + wh + 5, ww * 0.6, 2);
+      const r = rng();
+      if (night) {
+        if (r < 0.30) g.fillStyle = '#ffd98a';
+        else if (r < 0.55) g.fillStyle = '#ffb85c';
+        else if (r < 0.63) g.fillStyle = '#cfe8ff';
+        else g.fillStyle = '#131a24';
+        g.fillRect(wx, wy, ww, wh);
+      } else {
+        const grad = g.createLinearGradient(0, wy, 0, wy + wh);
+        grad.addColorStop(0, '#bfe0f2'); grad.addColorStop(0.5, '#7fb2d9'); grad.addColorStop(1, '#5d8fb8');
+        g.fillStyle = grad; g.fillRect(wx, wy, ww, wh);
+      }
+      g.strokeStyle = night ? 'rgba(0,0,0,.6)' : 'rgba(60,50,40,.55)'; g.lineWidth = 3; g.strokeRect(wx, wy, ww, wh);
+      if (rng() < 0.3) { g.fillStyle = night ? 'rgba(0,0,0,.25)' : 'rgba(255,255,255,.35)'; g.fillRect(wx, wy + wh * 0.45, ww, 3); }
+      if (rng() < 0.22) { // AC unit under some windows
+        g.fillStyle = night ? '#394048' : '#cfd4d6'; g.fillRect(wx + ww * 0.15, wy + wh + 3, ww * 0.7, ch * 0.2);
+        g.fillStyle = night ? '#22262a' : '#9aa2a6'; g.fillRect(wx + ww * 0.2, wy + wh + 5, ww * 0.6, 2);
       }
     }
     // ground floor shops
@@ -495,12 +531,13 @@ function facadeTexture(base, cols, rows, shopTexts) {
     const shopCols = ['#c0392b', '#1e7a46', '#205a9e', '#e67e22', '#6d3ba3', '#00897b'];
     for (let x = 0; x < cols; x++) {
       const sx = x * cw + 5, sw = cw - 10;
-      g.fillStyle = shopCols[x % shopCols.length]; g.fillRect(sx, gy + 6, sw, ch * 0.42);
-      g.fillStyle = '#fff'; g.font = `700 ${Math.max(11, cw * 0.16)}px sans-serif`;
+      g.fillStyle = shopCols[x % shopCols.length]; if (night) g.globalAlpha = 0.7;
+      g.fillRect(sx, gy + 6, sw, ch * 0.42); g.globalAlpha = 1;
+      g.fillStyle = night ? '#ffe9a8' : '#fff'; g.font = `700 ${Math.max(11, cw * 0.16)}px sans-serif`;
       g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(shopTexts[x % shopTexts.length], sx + sw / 2, gy + 6 + ch * 0.21, sw - 4);
-      g.fillStyle = '#20242a'; g.fillRect(sx + 3, gy + ch * 0.55, sw - 6, ch * 0.55);
-      g.fillStyle = 'rgba(140,190,230,.5)'; g.fillRect(sx + 6, gy + ch * 0.6, sw - 12, ch * 0.3);
+      g.fillStyle = night ? '#0c131b' : '#20242a'; g.fillRect(sx + 3, gy + ch * 0.55, sw - 6, ch * 0.55);
+      g.fillStyle = night ? 'rgba(255,205,110,.8)' : 'rgba(140,190,230,.5)'; g.fillRect(sx + 6, gy + ch * 0.6, sw - 12, ch * 0.3);
     }
   });
 }
@@ -672,6 +709,8 @@ buildRoads();
   });
   poles.frustumCulled = heads.frustumCulled = false;
   scene.add(poles); scene.add(heads);
+  scene.userData.lampHeads = heads;   // Phase 4: night glow control
+  scene.userData.lampPos = lampPos;
   for (const ax of AVENUES) for (const az of AVENUES) { // traffic-light poles at avenue crossings
     solidBox(0.22, 4.6, 0.22, ax + 8, 2.3, az + 8, 0x2e3438);
     solidBox(0.5, 1.1, 0.34, ax + 8, 4.6, az + 8, 0x1c1f22);
@@ -705,8 +744,15 @@ buildRoads();
 
 /* ---------------- BUILDINGS (instanced facades) ---------------- */
 const FACADE_BASES = ['#d8b49a', '#c98f6d', '#b7c9d6', '#d9c8a9', '#a8c3a0', '#c4a29a', '#9fb6c9', '#e3dccf', '#bb7f62', '#cfd8c7'];
+const FACADE_SEEDS = [1201, 7331, 9021];
 const wallMatsByVariant = FACADE_VARIANTS.map((v, i) =>
-  new THREE.MeshLambertMaterial({ map: facadeTexture(FACADE_BASES[i * 3 % FACADE_BASES.length], v.cols, v.rows, SHOP_WORDS) }));
+  new THREE.MeshLambertMaterial({ map: facadeTexture(FACADE_BASES[i * 3 % FACADE_BASES.length], v.cols, v.rows, SHOP_WORDS, FACADE_SEEDS[i], false) }));
+/* Phase 4: night facade variants — same window layout, windows lit */
+const wallMatsNightByVariant = FACADE_VARIANTS.map((v, i) => {
+  const tex = facadeTexture(FACADE_BASES[i * 3 % FACADE_BASES.length], v.cols, v.rows, SHOP_WORDS, FACADE_SEEDS[i], true);
+  return new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffc98a, emissiveMap: tex, emissiveIntensity: 0.8, color: 0xa8b2ba });
+});
+const wallIMs = [];
 const wallMats4 = FACADE_VARIANTS.map(() => []), wallTint = FACADE_VARIANTS.map(() => []);
 const roofMats4 = [], roofTint = [];
 const tankMats4 = [];
@@ -784,7 +830,7 @@ function addBuildingPlot(cx, cz) {
     if (!wallMats4[vi].length) return;
     const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wallMatsByVariant[vi], wallMats4[vi].length);
     wallMats4[vi].forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, wallTint[vi][i]); });
-    im.frustumCulled = false; scene.add(im);
+    im.frustumCulled = false; scene.add(im); wallIMs[vi] = im;
   });
   const roofIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
     new THREE.MeshLambertMaterial({ color: 0xffffff }), roofMats4.length);
@@ -1420,6 +1466,32 @@ function spawnVehicle(type, colorHex, x, z, heading, mode, opts = {}) {
     lightMats: mesh.userData.lightMats || null
   };
   if (mode === 'police') { mesh.visible = false; v.active = false; }
+  // Phase 4: headlights — beam cone + glow discs, lit at night only
+  {
+    const FRONT = { sedan: 2.24, cng: 1.62, pickup: 2.19, bus: 5.05, bike: 1.05, rickshaw: 1.3 };
+    const beam = new THREE.Group();
+    const fz = FRONT[type] || 2.2;
+    const coneLen = type === 'bus' ? 8.5 : 6;
+    const coneGeo = new THREE.CylinderGeometry(0.16, (type === 'bike' || type === 'rickshaw') ? 0.7 : 1.25, coneLen, 10, 1, true);
+    coneGeo.rotateX(-Math.PI / 2 + 0.07);
+    const cone = new THREE.Mesh(coneGeo, new THREE.MeshBasicMaterial({
+      color: 0xffe9a8, transparent: true, opacity: 0.10,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
+    }));
+    cone.position.set(0, 0.62, fz + coneLen / 2 - 0.2);
+    beam.add(cone);
+    const discGeo = new THREE.CircleGeometry(0.13, 10);
+    const discMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false });
+    const xs = (type === 'bike' || type === 'rickshaw') ? [0] : [-0.56, 0.56];
+    for (const dx of xs) {
+      const d = new THREE.Mesh(discGeo, discMat);
+      d.position.set(dx * (type === 'bus' ? 1.45 : 1), type === 'bus' ? 0.88 : 0.68, fz + 0.02);
+      beam.add(d);
+    }
+    beam.visible = false;
+    mesh.add(beam);
+    v.beam = beam;
+  }
   vehicles.push(v);
   return v;
 }
@@ -1742,7 +1814,8 @@ function saveGame() {
       outfitsOwned: Array.isArray(G.outfitsOwned) ? G.outfitsOwned.slice() : ['#23272c'],
       shirt: typeof G.shirtCss === 'string' ? G.shirtCss : '#23272c',
       turfsOwned: Array.isArray(G.turfsOwned) && G.turfsOwned.length ? G.turfsOwned.slice() : ['bosti'],
-      batOwned: G.batOwned === true
+      batOwned: G.batOwned === true,
+      p4: P4.saveBlob()
     }));
   } catch (e) { /* storage unavailable */ }
 }
@@ -1924,6 +1997,7 @@ function onVehicleCrash(v, otherSpeed) {
   burstSparks(v.x + Math.sin(v.heading) * 2, 0.8, v.z + Math.cos(v.heading) * 2, Math.min(16, 6 + impact));
   AudioSys.crash(clamp(impact / 16, 0.2, 1));
   if (v.mode === 'player') {
+    P4.shake = Math.max(P4.shake, clamp(impact / 26, 0.08, 0.5));   // Phase 4: crash screen-shake
     const dmgMul = v.type === 'bus' ? 0.4 : v.type === 'bike' ? 1.6 : 1; // bus shrugs it off, bike is fragile
     if (impact > 7) damage((impact - 6) * 1.4 * dmgMul);
     v.hp = Math.max(3, v.hp - (impact - 3) * 2.2 * dmgMul);
@@ -1948,6 +2022,7 @@ function damage(n) {
   if (G.health <= 0) doWasted();
 }
 function escaped() {
+  P4.pendingOver = null; P4.slowT = 0;   // a clean getaway cancels a pending bust slow-mo
   const bonus = 100 + G.wanted * 150;
   G.money += bonus; updateMoney();
   G.respect += 2; updateRespect();
@@ -1959,25 +2034,30 @@ function escaped() {
   saveGame();
 }
 function doBusted() {
-  if (G.over) return;
-  G.over = true;
+  if (G.over || P4.pendingOver) return;
   missionOnBusted();
   const fine = Math.max(100, Math.floor(G.money * 0.10));
   G.pendingFine = fine;
   $('bustedText').textContent = `পুলিশ তোমাকে থানায় নিয়ে গেছে। জরিমানা ৳${toBn(fine)} দিতে হবে।`;
-  $('bustedOverlay').classList.remove('hidden');
-  AudioSys.fail(); AudioSys.engineStop(); AudioSys.sirenStop();
+  // Phase 4: 0.8 s slow-motion beat before the overlay lands
+  P4.beginSlowmo(() => {
+    G.over = true;
+    $('bustedOverlay').classList.remove('hidden');
+    AudioSys.fail(); AudioSys.engineStop(); AudioSys.sirenStop();
+  });
 }
 function doWasted() {
-  if (G.over) return;
-  G.over = true;
+  if (G.over || P4.pendingOver) return;
   missionOnBusted();
   G.health = 0; updateHealth();
   const fee = Math.min(G.money, 200);
   G.pendingFine = fee;
   $('wastedText').textContent = `দুর্ঘটনায় আহত হয়ে হাসপাতালে ভর্তি হলে। চিকিৎসা খরচ ৳${toBn(fee)}।`;
-  $('wastedOverlay').classList.remove('hidden');
-  AudioSys.fail(); AudioSys.engineStop(); AudioSys.sirenStop();
+  P4.beginSlowmo(() => {
+    G.over = true;
+    $('wastedOverlay').classList.remove('hidden');
+    AudioSys.fail(); AudioSys.engineStop(); AudioSys.sirenStop();
+  });
 }
 function respawnAt(pos, healthBack) {
   if (player.mode === 'drive' && player.vehicle) {
@@ -2246,7 +2326,7 @@ function updateDriving(dt, now) {
   steer = clamp(steer, -1, 1);
   if (gas) v.speed += ((maxF - v.speed) * dt * 0.5 + 5 * dt) * ST.accel;
   else if (brake) {
-    if (v.speed > 0.6) v.speed -= 20 * dt;
+    if (v.speed > 0.6) v.speed -= (P4.rain.on ? 17.4 : 20) * dt;   // Phase 4: rainy roads brake ~15% longer
     else v.speed = Math.max(-maxR, v.speed - 8 * dt);
   } else {
     v.speed -= v.speed * 0.7 * dt;
@@ -2362,7 +2442,7 @@ function updatePolice(p, dt, now) {
   }
   const targetH = Math.atan2(fp.x - p.x, fp.z - p.z);
   p.heading = lerpAngle(p.heading, targetH, Math.min(1, dt * 2.4));
-  let desired = d > 12 ? 17.5 : d > 5 ? 11 : d > 3.2 ? 4 : 0;
+  let desired = (d > 12 ? 17.5 : d > 5 ? 11 : d > 3.2 ? 4 : 0) * (G.wanted >= 5 ? 1.12 : 1);   // Phase 4: 5★ units are a bit quicker
   if (player.mode === 'foot') desired = Math.min(desired, 12);
   p.speed += clamp(desired - p.speed, -20 * dt, 9 * dt);
   const ox = p.x, oz = p.z;
@@ -2444,6 +2524,11 @@ function updateCamera(dt) {
   const cz = fp.z + Math.cos(camYaw) * cp * dist;
   const cy = (driving ? 1.0 : 1.3) + sp * dist + 0.7;
   camera.position.set(cx, Math.max(1.2, cy), cz);
+  if (P4.shake > 0.005) {   // Phase 4: impact shake, decays fast
+    camera.position.x += (Math.random() * 2 - 1) * P4.shake;
+    camera.position.y += (Math.random() * 2 - 1) * P4.shake * 0.55;
+    P4.shake = Math.max(0, P4.shake - dt * 1.7);
+  }
   camera.lookAt(fp.x, (driving ? 1.1 : 1.35), fp.z);
 }
 
@@ -2523,10 +2608,10 @@ const MISSIONS = [
   { id: 'del2', type: 'delivery', title: '📦 ডেলিভারি ২ — সদরঘাটের মাল', desc: 'নদীর ঘাটে মাল পৌঁছে দাও — রাস্তা লম্বা, সময় কম।', pay: 900, respect: 8, need: 0, time: 90, tx: 0, tz: 104 },
   { id: 'pick2', type: 'pickup', title: '🕶️ লোক পৌঁছানো ২ — গোপন যাত্রী', desc: 'বস্তি থেকে গোপন যাত্রীকে গুলশানে পৌঁছে দাও। সাবধান — তুললেই পুলিশ পিছু নিতে পারে!', pay: 1000, respect: 10, need: 10, time: 110, px: -48, pz: 70, dx: 60, dz: 48, hot: true },
   { id: 'esc1', type: 'escape', title: '🏃 পালাও! — আস্তানায় ফিরো', desc: 'মিশন শুরু হলেই ৩ স্টার ওয়ান্টেড! পুলিশকে হারিয়ে আস্তানায় ফিরে এসো।', pay: 1200, respect: 12, need: 25, time: 0 },
-  { id: 'del3', type: 'delivery', title: '👑 শেষ ডেলিভারি — বড় মাল', desc: 'উত্তর ঢাকায় বড় মালের ডেলিভারি। বসদের কাজ — ভুল করা চলবে না।', pay: 1500, respect: 15, need: 40, time: 95, tx: -96, tz: -92 },
+  { id: 'del3', type: 'delivery', title: '👑 শেষ ডেলিভারি — বড় মাল', desc: 'উত্তর ঢাকায় বড় মালের ডেলিভারি। বসদের কাজ — ভুল করা চলবে না।', pay: 1500, respect: 15, need: 40, time: 105, tx: -96, tz: -92 },
   { id: 'turf0', type: 'turf', title: '⚔️ প্রথম এলাকা দখল', desc: 'কাছের শত্রু এলাকার মার্কারে গিয়ে এলাকা দখলের লড়াই শুরু করো — জোনের ভেতরে থেকে শত্রুদের ঠেকিয়ে জিতো!', pay: 1500, respect: 15, need: 50, time: 0 },
   { id: 'boss1', type: 'boss', title: '👑 নেতার গাড়ি থামাও', desc: 'প্রতিদ্বন্দ্বী নেতার কালো গাড়িটাকে ধাক্কা দিয়ে থামাও! সাথে একটা পাহারাদার গাড়ি তোমাকে ধাক্কা দেবে — সাবধান!', pay: 2000, respect: 18, need: 65, time: 240 },
-  { id: 'chain1', type: 'chain', title: '📦 তিন ঠিকানায় মাল', desc: 'একটানা তিন জায়গায় মাল পৌঁছে দাও — সবগুলো একটাই সময়ের মধ্যে!', pay: 1800, respect: 16, need: 80, time: 240, points: [[96, -60], [0, 104], [-96, 60]] },
+  { id: 'chain1', type: 'chain', title: '📦 তিন ঠিকানায় মাল', desc: 'একটানা তিন জায়গায় মাল পৌঁছে দাও — সবগুলো একটাই সময়ের মধ্যে!', pay: 1800, respect: 16, need: 80, time: 264, points: [[96, -60], [0, 104], [-96, 60]] },
   { id: 'rescue1', type: 'pickup', title: '🆘 সঙ্গীকে ছাড়াও', desc: 'আটকে পড়া সঙ্গীকে তুলে আস্তানায় পৌঁছে দাও। তুললেই ৪ স্টার ওয়ান্টেড — পুলিশকে হারিয়ে ফিরতে হবে!', pay: 2200, respect: 20, need: 100, time: 150, px: -48, pz: -70, dx: HIDEOUT_FRONT.x, dz: HIDEOUT_FRONT.z, forceWanted: 4 }
 ];
 const OUTFITS = [
@@ -3725,6 +3810,416 @@ for (const t of TURFS) {
   else spawnLoiterMembers(t, 3, 'own');
 }
 
+/* ================================================================
+   PHASE 4 — দিন/রাতের চক্র · রেডিও · বৃষ্টি · বিরতি/সেটিংস · 👑
+   Final polish: a 6-minute day cycle with lit windows, lamps and
+   headlights; three generative radio stations; drizzle events that
+   make roads slippery; a real pause/settings menu; and the
+   coronation for finishing everything. All audio is synthesised.
+   ================================================================ */
+const ENV_STOPS = [
+  { h: 0,    sky: 0x0a1830, sun: 0x8fb4ff, sunI: 0.14, hemiI: 0.34, ambI: 0.10, nf: 1 },
+  { h: 4.8,  sky: 0x0a1830, sun: 0x8fb4ff, sunI: 0.14, hemiI: 0.34, ambI: 0.10, nf: 1 },
+  { h: 6.4,  sky: 0xd9a06b, sun: 0xffb37a, sunI: 0.85, hemiI: 0.72, ambI: 0.18, nf: 0.35 },
+  { h: 8.5,  sky: 0x8ec9ee, sun: 0xfff2cf, sunI: 1.5,  hemiI: 1.1,  ambI: 0.25, nf: 0 },
+  { h: 16.8, sky: 0x8ec9ee, sun: 0xfff2cf, sunI: 1.5,  hemiI: 1.1,  ambI: 0.25, nf: 0 },
+  { h: 18.7, sky: 0xf08a4b, sun: 0xff8c4a, sunI: 1.0,  hemiI: 0.78, ambI: 0.20, nf: 0.3 },
+  { h: 20.2, sky: 0x0a1830, sun: 0x8fb4ff, sunI: 0.14, hemiI: 0.34, ambI: 0.10, nf: 1 },
+  { h: 24,   sky: 0x0a1830, sun: 0x8fb4ff, sunI: 0.14, hemiI: 0.34, ambI: 0.10, nf: 1 }
+];
+for (const s of ENV_STOPS) { s.skyC = new THREE.Color(s.sky); s.sunC = new THREE.Color(s.sun); }
+const _greySky = new THREE.Color(0x6f8296);
+const _lampDay = new THREE.Color(0xd6d9dc), _lampNight = new THREE.Color(0xffdf8a);
+
+/* stars + moon (fade in at night) */
+const starGeo = new THREE.BufferGeometry();
+{
+  const sp = new Float32Array(380 * 3);
+  for (let i = 0; i < 380; i++) {
+    const th = Math.random() * Math.PI * 2, ph = 0.08 + Math.random() * 1.3, r = 470;
+    sp[i * 3] = r * Math.sin(ph) * Math.cos(th);
+    sp[i * 3 + 1] = r * Math.cos(ph);
+    sp[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+  }
+  starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+}
+const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.7, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
+const starsPts = new THREE.Points(starGeo, starMat);
+starsPts.frustumCulled = false;
+scene.add(starsPts);
+const moonMat = new THREE.SpriteMaterial({
+  map: canvasTexture(128, 128, (g) => {
+    const gr = g.createRadialGradient(64, 64, 8, 64, 64, 62);
+    gr.addColorStop(0, 'rgba(240,246,255,1)'); gr.addColorStop(0.55, 'rgba(214,228,250,0.95)');
+    gr.addColorStop(0.72, 'rgba(190,205,240,0.35)'); gr.addColorStop(1, 'rgba(190,205,240,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  }), transparent: true, opacity: 0, fog: false, depthWrite: false
+});
+const moon = new THREE.Sprite(moonMat);
+moon.position.set(-240, 225, -320); moon.scale.set(56, 56, 1);
+scene.add(moon);
+/* the ONE extra real light: a warm pool that follows the player at night */
+const pLight = new THREE.PointLight(0xffd9a0, 0, 34, 1.7);
+scene.add(pLight);
+/* fake lamp light-pools on the road (no dynamic lights needed) */
+const poolMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+const poolGeo = new THREE.CircleGeometry(3.4, 18); poolGeo.rotateX(-Math.PI / 2);
+const poolMeshes = [];
+for (let i = 0; i < 16; i++) {
+  const m = new THREE.Mesh(poolGeo, poolMat);
+  m.position.set(0, -5, 0); m.renderOrder = 2;
+  scene.add(m); poolMeshes.push(m);
+}
+/* rain streaks + wet-road sheen */
+const RAIN_N = 650;
+const rainGeo = new THREE.BufferGeometry();
+const rainSpd = new Float32Array(RAIN_N);
+{
+  const rp = new Float32Array(RAIN_N * 3);
+  for (let i = 0; i < RAIN_N; i++) {
+    rp[i * 3] = rand(-24, 24); rp[i * 3 + 1] = rand(0, 26); rp[i * 3 + 2] = rand(-24, 24);
+    rainSpd[i] = rand(19, 27);
+  }
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rp, 3));
+}
+const rainPts = new THREE.Points(rainGeo, new THREE.PointsMaterial({
+  color: 0xbdd7ee, size: 0.17, transparent: true, opacity: 0.55, depthWrite: false
+}));
+rainPts.frustumCulled = false; rainPts.visible = false;
+scene.add(rainPts);
+const sheenMat = new THREE.MeshBasicMaterial({ color: 0x9fb8cc, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+const sheen = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), sheenMat);
+sheen.rotation.x = -Math.PI / 2; sheen.position.y = 0.055; sheen.renderOrder = 1;
+scene.add(sheen);
+
+const FM_PATTERN = [0, 2, 4, 3, 2, 4, 5, 4, 3, 2, 1, 2, 0, 1, 2, -1, 0, 2, 4, 5, 4, 3, 2, 1, 2, -1, 1, 0, -1, -1, 2, -1];
+const PENTA = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+const JAZZ_CHORDS = [[220, 261.63, 329.63, 392.0], [174.61, 220, 261.63, 329.63], [196.0, 246.94, 293.66, 392.0], [164.81, 196.0, 261.63, 329.63]];
+const NEWS_JOKES = [
+  '📻 ট্রাফিক খবর: গুলিস্তানে ভিড় বেশি, সাবধানে চালান!',
+  '📻 ট্রাফিক খবর: মতিঝিলে জ্যাম — বিকল্প রাস্তা নিন!',
+  '📻 খবর: পুলিশ আজ খুব তৎপর, তারা দেখলেই সাবধান!',
+  '📻 ট্রাফিক খবর: সদরঘাটে ভিড়, ঘাটের রাস্তায় ধীরে চালান!',
+  '📻 খবর: বৃষ্টি হলে রাস্তা পিচ্ছিল — ব্রেক আগে ধরুন!'
+];
+const RADIO_NAMES = ['বন্ধ', 'ঢাকা FM', 'ট্রাফিক খবর', 'বৃষ্টি জ্যাজ'];
+
+const P4 = {
+  dayT: 0.14, hour: 9.4, nightF: 0, flash: 0,
+  settings: { quality: 'auto', dayLock: false },
+  king: false, totalEarned: 0, lastMoney: G.money,
+  slowT: 0, pendingOver: null, shake: 0,
+  rain: { on: false, t: 0, dur: 0, next: rand(240, 420), thunderT: 12 },
+  radio: { station: 0, playing: false, timer: null, newsT: 0 },
+  _nightMats: false, _poolT: 0, _clockStr: '', _coroT: 0, _armT: 0,
+  _rainSrc: null, _rainGain: null,
+  saveBlob() {
+    return {
+      quality: this.settings.quality, dayLock: !!this.settings.dayLock,
+      king: !!this.king, totalEarned: Number.isFinite(this.totalEarned) ? Math.floor(this.totalEarned) : 0
+    };
+  },
+  /* ---------- day / night ---------- */
+  applyEnv(dt) {
+    const hour = this.settings.dayLock ? 10.5 : (6 + this.dayT * 24) % 24;
+    this.hour = hour;
+    let a = ENV_STOPS[0], b = ENV_STOPS[ENV_STOPS.length - 1];
+    for (let i = 0; i < ENV_STOPS.length - 1; i++)
+      if (hour >= ENV_STOPS[i].h && hour <= ENV_STOPS[i + 1].h) { a = ENV_STOPS[i]; b = ENV_STOPS[i + 1]; break; }
+    const f = clamp((hour - a.h) / Math.max(0.0001, b.h - a.h), 0, 1);
+    const nf = a.nf + (b.nf - a.nf) * f;
+    this.nightF = nf;
+    scene.background.lerpColors(a.skyC, b.skyC, f);
+    if (this.rain.on) scene.background.lerp(_greySky, 0.4);
+    scene.fog.color.copy(scene.background);
+    scene.fog.near = 120 - 40 * nf;
+    scene.fog.far = 340 - 80 * nf;
+    sun.color.lerpColors(a.sunC, b.sunC, f);
+    sun.intensity = a.sunI + (b.sunI - a.sunI) * f;
+    if (hour > 5.6 && hour < 19.6) {
+      const t = (hour - 5.6) / 14;
+      sun.position.set(Math.cos(t * Math.PI) * 85, 18 + Math.sin(t * Math.PI) * 95, 42);
+    } else sun.position.set(-55, 95, -60);
+    const rainDim = this.rain.on ? 0.8 : 1;
+    hemi.intensity = (a.hemiI + (b.hemiI - a.hemiI) * f) * rainDim + this.flash * 0.6;
+    ambLight.intensity = a.ambI + (b.ambI - a.ambI) * f;
+    if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 1.3);
+    const heads = scene.userData.lampHeads;
+    if (heads) heads.material.color.lerpColors(_lampDay, _lampNight, nf);
+    const wantNight = nf > 0.45;
+    if (wantNight !== this._nightMats) {
+      this._nightMats = wantNight;
+      for (let vi = 0; vi < wallIMs.length; vi++)
+        if (wallIMs[vi]) wallIMs[vi].material = wantNight ? wallMatsNightByVariant[vi] : wallMatsByVariant[vi];
+    }
+    starMat.opacity = nf * 0.95;
+    moonMat.opacity = nf * 0.95;
+    const fp = focusPos();
+    pLight.position.set(fp.x, 5.6, fp.z);
+    pLight.intensity = nf * 55;
+    poolMat.opacity = nf * 0.15;
+    this._poolT -= dt;
+    if (this._poolT <= 0) { this._poolT = 0.25; this.assignPools(fp); }
+    for (const v of vehicles)
+      if (v.beam) v.beam.visible = nf > 0.35 && v.mesh.visible && (v === player.vehicle || dist2d(v.x, v.z, fp.x, fp.z) < 70);
+    const hh = Math.floor(hour), mm = Math.floor((hour - hh) * 60);
+    const cs = toBn(String(hh).padStart(2, '0')) + ':' + toBn(String(mm).padStart(2, '0'));
+    if (cs !== this._clockStr) { this._clockStr = cs; $('clockVal').textContent = cs; }
+  },
+  assignPools(fp) {
+    const pos = scene.userData.lampPos || [];
+    const near = [];
+    for (const [x, z] of pos) {
+      const d = (x - fp.x) * (x - fp.x) + (z - fp.z) * (z - fp.z);
+      if (d < 3600) near.push([d, x, z]);
+    }
+    near.sort((p, q) => p[0] - q[0]);
+    for (let i = 0; i < poolMeshes.length; i++) {
+      if (i < near.length) poolMeshes[i].position.set(near[i][1], 0.05, near[i][2]);
+      else poolMeshes[i].position.set(0, -5, 0);
+    }
+  },
+  /* ---------- rain ---------- */
+  startRain() {
+    const R = this.rain;
+    R.on = true; R.t = 0; R.dur = rand(60, 90); R.thunderT = rand(8, 20);
+    toast('🌧️ বৃষ্টি শুরু! রাস্তা পিচ্ছিল — ব্রেক আগে ধরো', 3200);
+  },
+  stopRain() {
+    const R = this.rain;
+    R.on = false; R.next = rand(240, 420);
+    this.rainAudioStop();
+  },
+  thunder() {
+    this.flash = 1;
+    AudioSys.tone(50, 2.1, 'sine', 0.20, 0, 33);
+    AudioSys.tone(38, 2.8, 'sine', 0.13, 0.18, 29);
+  },
+  rainAudioStart() {
+    if (this._rainSrc || !AudioSys.ctx) return;
+    try {
+      const ctx = AudioSys.ctx;
+      const len = ctx.sampleRate * 2;
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.03 * w) / 1.03; d[i] = last * 3.4; }
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 640;
+      const gn = ctx.createGain(); gn.gain.value = 0;
+      gn.gain.setTargetAtTime(0.13, ctx.currentTime, 0.6);
+      src.connect(flt); flt.connect(gn); gn.connect(ctx.destination);
+      src.start();
+      this._rainSrc = src; this._rainGain = gn;
+    } catch (e) { /* no audio — rain stays visual */ }
+  },
+  rainAudioStop() {
+    if (!this._rainSrc) return;
+    try {
+      const ctx = AudioSys.ctx;
+      this._rainGain.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
+      const src = this._rainSrc;
+      setTimeout(() => { try { src.stop(); } catch (e) {} }, 500);
+    } catch (e) {}
+    this._rainSrc = null; this._rainGain = null;
+  },
+  updateRain(dt) {
+    const R = this.rain;
+    if (!R.on) {
+      R.next -= dt;
+      if (R.next <= 0 && G.started && !G.over) this.startRain();
+    } else {
+      R.t += dt;
+      if (R.thunderT > 0) {
+        R.thunderT -= dt;
+        if (R.thunderT <= 0) { R.thunderT = rand(14, 34); if (Math.random() < 0.65) this.thunder(); }
+      }
+      if (R.t >= R.dur) this.stopRain();
+    }
+    const fp = focusPos();
+    sheen.position.set(fp.x, 0.055, fp.z);
+    const vis = R.on && this.settings.quality !== 'low';
+    rainPts.visible = vis;
+    if (R.on) {
+      rainPts.position.set(fp.x, 0, fp.z);
+      if (vis) {
+        const pa = rainGeo.attributes.position;
+        for (let i = 0; i < RAIN_N; i++) {
+          let y = pa.getY(i) - rainSpd[i] * dt;
+          let x = pa.getX(i) + 2.6 * dt;
+          if (y < 0) { y = 26; x = rand(-24, 24); pa.setZ(i, rand(-24, 24)); }
+          if (x > 24) x = -24;
+          pa.setY(i, y); pa.setX(i, x);
+        }
+        pa.needsUpdate = true;
+      }
+      if (AudioSys.on) this.rainAudioStart(); else this.rainAudioStop();
+    }
+    sheenMat.opacity += ((R.on ? 0.10 : 0) - sheenMat.opacity) * Math.min(1, dt * 2);
+  },
+  /* ---------- radio ---------- */
+  radioStart() {
+    this.radioStop();
+    const st = this.radio.station;
+    if (st === 0) return;
+    this.radio.playing = true;
+    AudioSys.duck = 0.45;
+    let step = 0;
+    if (st === 1) {
+      this.radio.timer = setInterval(() => {
+        const n = FM_PATTERN[step % FM_PATTERN.length]; step++;
+        if (n >= 0) {
+          AudioSys.tone(PENTA[n], 0.22, 'triangle', 0.12);
+          if (step % 2 === 0) AudioSys.tone(PENTA[n] / 2, 0.3, 'sine', 0.06);
+        }
+      }, 215);
+    } else if (st === 2) {
+      this.radio.timer = setInterval(() => {
+        step++;
+        if (step % 4 === 0) { AudioSys.tone(1175, 0.07, 'square', 0.05); AudioSys.tone(1175, 0.07, 'square', 0.05, 0.13); }
+      }, 1000);
+    } else if (st === 3) {
+      const playChord = () => {
+        const ch = JAZZ_CHORDS[step++ % JAZZ_CHORDS.length];
+        for (const f of ch) AudioSys.tone(f, 4.4, 'sine', 0.04);
+        AudioSys.tone(ch[0] / 2, 4.4, 'sine', 0.035);
+      };
+      playChord();
+      this.radio.timer = setInterval(playChord, 3900);
+    }
+  },
+  radioStop() {
+    if (this.radio.timer) { clearInterval(this.radio.timer); this.radio.timer = null; }
+    this.radio.playing = false;
+    AudioSys.duck = 1;
+  },
+  cycleRadio() {
+    this.radio.station = (this.radio.station + 1) % 4;
+    $('radioBtn').textContent = '📻 ' + RADIO_NAMES[this.radio.station];
+    if (this.radio.station > 0) toast('📻 রেডিও: ' + RADIO_NAMES[this.radio.station]);
+    else this.radioStop();
+  },
+  /* ---------- pause / settings / stats ---------- */
+  refreshStats() {
+    $('statsLine').innerHTML =
+      `📊 মোট আয়: ৳${fmtMoney(this.totalEarned)} · 🎯 মিশন শেষ: ${toBn(G.missionsDone.length)}/${toBn(MISSIONS.length)} · 🗺️ এলাকা: ${toBn(TURFS.filter(t => t.owned).length)}/${toBn(TURFS.length)}` +
+      (this.king ? '<br>👑 তুমি ঢাকার রাজা!' : '');
+  },
+  syncSettingsUI() {
+    $('setQualityBtn').textContent = '🎛️ গ্রাফিক্সের মান: ' + ({ auto: 'অটো', high: 'উচ্চ', low: 'কম' })[this.settings.quality];
+    $('setDayBtn').textContent = '🌞 সবসময় দিন: ' + (this.settings.dayLock ? 'চালু' : 'বন্ধ');
+  },
+  applyQuality() {
+    const q = this.settings.quality;
+    if (q === 'low') { pixelRatioCap = 1.0; renderer.setPixelRatio(1); }
+    else if (q === 'high') { pixelRatioCap = Math.min(window.devicePixelRatio || 1, 1.75); renderer.setPixelRatio(pixelRatioCap); }
+    else { pixelRatioCap = COARSE ? 1.25 : 1.5; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap)); }
+  },
+  cycleQuality() {
+    const order = ['auto', 'high', 'low'];
+    this.settings.quality = order[(order.indexOf(this.settings.quality) + 1) % 3];
+    this.applyQuality(); this.syncSettingsUI(); saveGame();
+  },
+  setDayLock(v) {
+    this.settings.dayLock = !!v;
+    if (v) this.dayT = (10.5 - 6) / 24;
+    this.applyEnv(0); this.syncSettingsUI(); saveGame();
+  },
+  armNewGame(btn) {
+    if (this._armT && performance.now() - this._armT < 3500) {
+      try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      location.reload();
+      return;
+    }
+    this._armT = performance.now();
+    const old = btn.textContent;
+    btn.textContent = '⚠️ সত্যিই সব মুছে নতুন খেলা? নিশ্চিত হলে আবার চাপো!';
+    setTimeout(() => { btn.textContent = old; }, 3500);
+  },
+  /* ---------- slow-mo + coronation ---------- */
+  beginSlowmo(cb) { this.slowT = 0.8; this.pendingOver = cb; this.shake = Math.max(this.shake, 0.18); },
+  applyCrown() {
+    if (!player.avatar) return;
+    for (const ch of player.avatar.children) {
+      if (ch.isSprite && ch.material && ch.material.map && ch.material.map.image && ch.material.map.image.width === 256) {
+        const c = ch.material.map.image, g = c.getContext('2d');
+        g.clearRect(0, 0, c.width, c.height);
+        g.font = '700 27px "Hind Siliguri","Noto Sans Bengali",sans-serif';
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.65)';
+        const label = '👑 ' + player.name;
+        g.strokeText(label, 128, 32);
+        g.fillStyle = '#ffd54f'; g.fillText(label, 128, 32);
+        ch.material.map.needsUpdate = true;
+        break;
+      }
+    }
+  },
+  checkCoronation() {
+    if (this.king) return;
+    if (G.missionsDone.length >= MISSIONS.length && TURFS.every(t => t.owned)) {
+      this.king = true;
+      G.money += 10000; updateMoney();
+      AudioSys.success();
+      setTimeout(() => AudioSys.success(), 380);
+      bigMsg('👑 তুমি এখন ঢাকার রাজা!', 3800);
+      toast('🎉 সব মিশন শেষ, সব এলাকা তোমার! রাজ-বোনাস +৳১০,০০০', 4600);
+      this.applyCrown();
+      saveGame();
+    }
+  },
+  /* ---------- per-frame ---------- */
+  update(dt, now) {
+    if (G.money > this.lastMoney) this.totalEarned += G.money - this.lastMoney;
+    this.lastMoney = G.money;
+    if (!this.settings.dayLock) this.dayT = (this.dayT + dt / 360) % 1;
+    this.applyEnv(dt);
+    this.updateRain(dt);
+    const wantPlay = this.radio.station > 0 && player.mode === 'drive';
+    if (wantPlay && !this.radio.playing) this.radioStart();
+    if (!wantPlay && this.radio.playing) this.radioStop();
+    if (this.radio.station === 2 && this.radio.playing && player.mode === 'drive') {
+      this.radio.newsT += dt;
+      if (this.radio.newsT >= 45) { this.radio.newsT = 0; toast(pick(NEWS_JOKES), 3600); }
+    }
+    this._coroT += dt;
+    if (this._coroT > 1) { this._coroT = 0; this.checkCoronation(); }
+  },
+  /* ---------- test hooks ---------- */
+  state() {
+    return {
+      hour: Math.round(this.hour * 10) / 10, dayT: this.dayT, nightF: Math.round(this.nightF * 100) / 100,
+      raining: this.rain.on, rainNext: Math.round(this.rain.next), rainPtsVisible: rainPts.visible,
+      radioStation: this.radio.station, radioPlaying: this.radio.playing,
+      quality: this.settings.quality, dayLock: this.settings.dayLock,
+      king: this.king, totalEarned: Math.floor(this.totalEarned),
+      slowmo: this.slowT > 0, shake: Math.round(this.shake * 100) / 100,
+      nightMats: this._nightMats, sky: '#' + scene.background.getHexString(),
+      lampHead: scene.userData.lampHeads ? '#' + scene.userData.lampHeads.material.color.getHexString() : null,
+      clock: this._clockStr
+    };
+  },
+  setHour(h) { this.dayT = (((h - 6) % 24) + 24) % 24 / 24; this.applyEnv(0); }
+};
+/* load Phase 4 settings — sanitised like every other saved value */
+try {
+  const s4 = loadSave();
+  if (s4 && s4.p4 && typeof s4.p4 === 'object') {
+    if (['auto', 'high', 'low'].includes(s4.p4.quality)) P4.settings.quality = s4.p4.quality;
+    P4.settings.dayLock = s4.p4.dayLock === true;
+    P4.king = s4.p4.king === true;
+    const te = Number(s4.p4.totalEarned);
+    if (Number.isFinite(te) && te >= 0) P4.totalEarned = Math.floor(te);
+  }
+} catch (e) { /* corrupt save → fresh Phase 4 defaults */ }
+if (P4.settings.dayLock) P4.dayT = (10.5 - 6) / 24;
+P4.applyQuality();
+P4.applyEnv(0);
+$('radioBtn').addEventListener('click', () => P4.cycleRadio());
+$('setQualityBtn').addEventListener('click', () => P4.cycleQuality());
+$('setDayBtn').addEventListener('click', () => P4.setDayLock(!P4.settings.dayLock));
+P4.syncSettingsUI();
+
 /* ---------------- START / MENU WIRING ---------------- */
 function startGame() {
   if (G.started) return;
@@ -3739,6 +4234,7 @@ function startGame() {
   $('startOverlay').classList.add('hidden');
   camYaw = player.heading + Math.PI;
   refreshBatVisual();
+  if (P4.king) P4.applyCrown();
   updateMoney(); updateHealth(); updateStars(); updateRespect();
   const d = districtAt(player.x, player.z);
   G.district = d; zoneToast(d + turfSuffix(d));
@@ -3756,26 +4252,30 @@ if (save) {
 }
 $('soundBtn').addEventListener('click', () => AudioSys.setOn(!AudioSys.on));
 $('menuSoundBtn').addEventListener('click', () => AudioSys.setOn(!AudioSys.on));
-$('menuBtn').addEventListener('click', () => { $('menuOverlay').classList.remove('hidden'); G.over = true; });
+$('menuBtn').addEventListener('click', () => { P4.refreshStats(); P4.syncSettingsUI(); $('menuOverlay').classList.remove('hidden'); G.over = true; });
 $('menuClose').addEventListener('click', () => { $('menuOverlay').classList.add('hidden'); G.over = false; });
-$('menuNewBtn').addEventListener('click', () => {
-  try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
-  location.reload();
-});
+$('menuNewBtn').addEventListener('click', () => P4.armNewGame($('menuNewBtn')));
 
 /* ---------------- MAIN LOOP ---------------- */
 const clock = new THREE.Clock();
 let fpsFrames = 0, fpsTime = 0, cashSpin = 0;
 function loop() {
   requestAnimationFrame(loop);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = Math.min(clock.getDelta(), 0.05);
+  let dt = rawDt;
+  // Phase 4: slow-motion beat before busted/wasted overlays
+  if (P4.slowT > 0) {
+    P4.slowT -= rawDt;
+    dt = rawDt * 0.22;
+    if (P4.slowT <= 0 && P4.pendingOver) { const cb = P4.pendingOver; P4.pendingOver = null; cb(); }
+  }
   const now = performance.now();
   perfNow = now;
   // FPS auto-quality: drop pixel ratio if sustained slow
   fpsFrames++; fpsTime += dt;
   if (fpsTime >= 2.5) {
     const fps = fpsFrames / fpsTime;
-    if (fps < 45 && pixelRatioCap > 1.0) {
+    if (fps < 45 && pixelRatioCap > 1.0 && P4.settings.quality === 'auto') {
       pixelRatioCap = Math.max(1.0, pixelRatioCap - 0.25);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap));
     }
@@ -3793,6 +4293,7 @@ function loop() {
     updateHideout(dt, now);
     updateShopProximity();
     updatePhase3(dt, now);
+    P4.update(dt, now);
     // health regen after 5 s calm
     if (G.health > 0 && G.health < 100 && now / 1000 - G.lastDamageAt > 5) {
       G.health = Math.min(100, G.health + 8 * dt);
@@ -3868,6 +4369,7 @@ window.__game = {
   nearestEnterable,
   collectCashAt(i) { if (cashBundles[i]) collectCash(cashBundles[i]); },
   damage,
+  P4, AudioSys,
   /* Phase 2 hooks */
   MISSIONS, OUTFITS, HIDEOUT_FRONT, GARAGE_FRONT, FOOD_FRONT, CLOTH_FRONT,
   missionState: () => M,
