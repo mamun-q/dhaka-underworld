@@ -1,4 +1,4 @@
-# ঢাকা আন্ডারওয়ার্ল্ড (Dhaka Underworld) — Phase 2
+# ঢাকা আন্ডারওয়ার্ল্ড (Dhaka Underworld) — Phase 3
 
 Offline, single-player, GTA-style open-world gangster game set in a
 stylised Dhaka. One self-contained `index.html` + vendored Three.js
@@ -110,9 +110,53 @@ the rickshaw.
 - `window.__game` exposes state + test hooks (teleport, setWanted,
   startMission, garage/food/outfit actions, …).
 
+## Phase 3 — গ্যাং এলাকা + লড়াই
+
+- **হাতাহাতি লড়াই (stylised, no blood, no firearms):** on foot, the
+  👊 ঘুষি button throws an animated punch (wind-up → swing on the
+  character rig). 3 hits KO a rival gang member — he sits dazed
+  (😵) for 5 s, then runs off and despawns. Punching a pedestrian is
+  a crime: +1 wanted if witnessed (same witness rules as car theft),
+  and he falls and flees screaming. Rivals punch back (−6 HP per
+  hit, red edge-flash + thud). A clean miss just whooshes.
+- **Rival gangs & turfs:** the 4 districts are turfs — পুরান ঢাকা
+  (red), মতিঝিল (orange), গুলশান (purple) belong to rival gangs;
+  বস্তি এলাকা (green, by the আস্তানা) is yours. Each rival turf has
+  4–6 loitering gang members in gang-colour shirts (one carries a
+  bat). They ignore you until you hit one or start a capture — then
+  they converge on foot and 1–2 hop into a gang car that rams you
+  gently. The minimap tints every turf zone; district toasts gain
+  "(শত্রু এলাকা)" / "(তোমার এলাকা)".
+- **Turf capture:** stand in a rival turf's centre marker with
+  wanted = 0 and press "⚔️ এলাকা দখল শুরু" — a ~75 s event: the
+  progress bar fills while you stay in the zone, waves of rivals
+  (~8 total, max 3 at once) try to stop you, leaving the zone > 8 s
+  (or getting busted/wasted) fails it, and at 50% the police take an
+  interest (+1 wanted). Winning pays **+৳2,000 and +20 respect**.
+- **Rent & retakes:** every 3 minutes of play, each owned turf pays
+  **+৳150** rent. Every ~6–9 minutes a captured turf may be attacked
+  by 3 rivals — clear them within 90 s to keep it (+5 respect), or it
+  reverts to the rival gang (no money lost).
+- **🏏 ব্যাট (বাজার, ৳1,000, one-time, saved):** the outfit shop /
+  বাজার now sells a cricket bat. The player visibly holds it; punch
+  damage ×2 (rivals KO in 2 hits), slightly longer reach, different
+  swing sound.
+- **4 new missions** (respect gates 50/65/80/100): `turf0` প্রথম
+  এলাকা দখল — guided capture of the nearest rival turf (৳1,500);
+  `boss1` নেতার গাড়ি থামাও — the rival leader's armoured car
+  (HP 220) loops the city with an escort car that hunts you (৳2,000);
+  `chain1` তিন ঠিকানায় মাল — 3 delivery points, one 4-minute timer
+  (৳1,800); `rescue1` সঙ্গীকে ছাড়াও — pick up a gang mate by car;
+  wanted is forced to 4 on pickup, drop him at the আস্তানা (৳2,200).
+- **Save:** extended with `turfsOwned[]` and `batOwned`, sanitised
+  and finite-checked like everything else; the rent clock restarts
+  on load.
+
 ## Phase scope
 
 - Phase 1: city, on-foot + driving, traffic, police/wanted, money/save.
 - Phase 2: rickshaw/bus/bike, vehicle HP, mission system + আস্তানা,
   respect, garage/food/clothes shops, extended save.
-- Later: gang territory, more missions, day/night, polish → APK.
+- Phase 3: melee combat, rival gangs + 4 turfs, capture/rent/retake,
+  bat shop item, 4 new missions, extended save.
+- Later: day/night, polish → APK.
