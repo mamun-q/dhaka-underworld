@@ -255,4 +255,84 @@ offline and still cartoon-stylised (sparks and dazed falls, no gore).
 - Phase 5: military base + tank + helicopter, gun shop + stylised
   shooting, zombie arena, robot boss, 6 new missions (18 total),
   full 3D detail pass.
+- Phase 6: graphics upgrade (below) — looks only, no gameplay changes.
 - **The game is feature-complete.** Next step (separate): APK wrap.
+
+## Phase 6 — গ্রাফিক্স আপগ্রেড (graphics upgrade)
+
+Looks-only pass; gameplay, prices, physics and saves are untouched.
+
+- **Light & shadow:** one PCF-soft directional shadow map (1024 px,
+  ~76 m ortho box) follows the player; buildings, vehicles, characters,
+  trees and merged city props cast, roads/ground receive. The sun
+  tracks the day/night cycle; shadows fade out at night (moonlight
+  casts none).
+- **Materials & textures:** procedural canvas textures upgraded —
+  cracked/patched asphalt with worn lane paint and oil stains, tiled
+  pavements with grime at the joints, dirt-patched grass, two-tone
+  water; facades gained plaster variation, recessed window reveals
+  with sills and rain-dirt streaks, base dirt gradients and roller
+  shutters. Vehicle paint gets a fake clearcoat (procedural gradient
+  cube reflections on the shared vertex-colour material); tyres have
+  sidewall rings; texture anisotropy = device max (capped 4).
+- **Sky & atmosphere:** gradient sky dome (shader) with sun disc +
+  glow and warm sunset haze, 9 drifting cloud sprites, dust motes in
+  the daytime air, fog matched to the horizon tone, and a subtle CSS
+  vignette over the 3D view.
+- **Animation polish:** frame-rate-independent damped limb easing,
+  torso weight-shift sway while walking, suspension bounce + crash
+  bump on vehicles, visual front-wheel steering, and amber turn
+  indicators that blink while a vehicle is actually turning. Shirt
+  patterns (stripes/checks) for NPCs. Palm trees (merged geometry)
+  along the eastern avenue and around the park.
+- **Perf guards:** auto quality degrades in order when FPS < 24 for
+  3 s — shadow map 1024→512, shadows off, then pixel ratio. Manual
+  "কম" quality disables shadows and forces pixel ratio 1.0. Day
+  street scenes stay ≈320–340 draw calls including the shadow pass.
+
+## Phase 7 — CC0 মডেল + BUG-01 ফিক্স (model integration)
+
+Real licensed 3D models replace the procedural cars and characters.
+Everything is embedded as base64 in `assets/models.js` and decoded in
+memory at boot — the game still makes **zero network requests** and
+works identically on GitHub Pages and inside the APK WebView.
+
+- **Cars (Kenney Car Kit 3.1, CC0):** sedan, sedan-sports (new SPORTS
+  car — parked at 2 rich spots + rare traffic, top speed above the
+  sedan), taxi, police, SUV, van, delivery truck. The kit's external
+  `colormap.png` is embedded as a data URL and served to GLTFLoader
+  through a LoadingManager URL modifier. Named wheel nodes spin with
+  speed and the front pair steers; police cars keep the game's light
+  bar, "পুলিশ" signs and light materials.
+- **Characters (Quaternius, CC0 via Poly Pizza):** player = Casual,
+  pedestrians / gang / zombies = Adventurer clones (SkeletonUtils)
+  with real skeletal clips — Idle, Walk, Run, Punch_Left/Right,
+  HitRecieve, Death, Gun_Shoot. Per-instance shirt tints keep gang
+  colours exact; ~half the NPCs lose the backpack for variety.
+  Mixers update only within 48 m and figures hide beyond 62 m
+  (player exempt). Police foot figures stay procedural for uniform
+  readability (police cars use the Kenney police model).
+- **Motorcycle (AliceCassie, CC0):** model swapped in, recoloured per
+  instance; its wheels are merged into the body so they don't spin
+  separately (accepted trade-off). The bus stays the game's own
+  procedural model (the CC-BY bus was not used — no attribution
+  needed). Palms stay the Phase 6 procedural merged batch.
+- **Outfit shop:** purchases now tint the Casual model's shirt
+  material (`Casual2_Body_1` / "LightBrown") in place — save format
+  unchanged, old saves load, tint persists across reload (verified).
+  The bat attaches to the right wrist bone on skinned figures.
+- **BUG-01 fix (police spawn):** when no avenue crossing is inside
+  the 26–65 m band, units now ring-spawn on the nearest road at
+  ~30 m instead of falling back to the thana up to ~80 m away, and
+  the escape timer holds while any active unit is closing distance.
+  Verified: remote spot (10,100) spawns at exactly 30.0 m, chase
+  closes to 2.4 m, stationary player is busted; control spot (10,30)
+  unchanged (27.3 m spawn, bust works). Bust math untouched.
+- **Perf:** day street scene ≈ 287–292 draw calls (down from Phase
+  5's 324–364). Auto-quality ladder still owns shadows/pixelRatio.
+- **Sizes:** `index.html` 356,771 B; `assets/models.js` 6,430,607 B;
+  total payload ≈ 8.2 MB including three.js and the vendored
+  GLTFLoader / BufferGeometryUtils / SkeletonUtils addons.
+- A CC0 credit line for the model authors sits in the pause menu.
+  If model parsing ever fails, the game silently falls back to the
+  Phase 6 procedural meshes (`P7.ok = false`).
